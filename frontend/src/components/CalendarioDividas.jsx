@@ -519,12 +519,13 @@ export default function CalendarioDividas({
                           className="btn-cal-add"
                           popoverTarget={popoverId}
                           title={`Novo lançamento em ${formatarDiaMes(diaSelecionado)}`}
+                          aria-label={`Novo lançamento em ${formatarDiaMes(diaSelecionado)}`}
                         >
                           <svg
                             viewBox="0 0 24 24"
                             fill="none"
                             stroke="currentColor"
-                            strokeWidth="2.5"
+                            strokeWidth="2.6"
                             strokeLinecap="round"
                             strokeLinejoin="round"
                             aria-hidden="true"
@@ -532,7 +533,6 @@ export default function CalendarioDividas({
                             <path d="M12 5v14" />
                             <path d="M5 12h14" />
                           </svg>
-                          <span>Novo</span>
                         </button>
                         <div
                           id={popoverId}
@@ -584,12 +584,13 @@ export default function CalendarioDividas({
                         className="btn-cal-add"
                         onClick={() => escolherNovoNoDia('divida')}
                         title={`Nova dívida com vencimento em ${formatarDiaMes(diaSelecionado)}`}
+                        aria-label={`Nova dívida com vencimento em ${formatarDiaMes(diaSelecionado)}`}
                       >
                         <svg
                           viewBox="0 0 24 24"
                           fill="none"
                           stroke="currentColor"
-                          strokeWidth="2.5"
+                          strokeWidth="2.6"
                           strokeLinecap="round"
                           strokeLinejoin="round"
                           aria-hidden="true"
@@ -597,7 +598,6 @@ export default function CalendarioDividas({
                           <path d="M12 5v14" />
                           <path d="M5 12h14" />
                         </svg>
-                        <span>Nova dívida</span>
                       </button>
                     ))}
                   <button

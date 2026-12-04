@@ -197,6 +197,7 @@ export default function Dashboard({
   });
   const [modalAberto, setModalAberto] = useState(false);
   const [tipoNovoPadrao, setTipoNovoPadrao] = useState('entrada');
+  const [tipoNovoFixo, setTipoNovoFixo] = useState(false);
   const [dataNovaPadrao, setDataNovaPadrao] = useState('');
   const [itemEditando, setItemEditando] = useState(null);
   const [grupoEditando, setGrupoEditando] = useState(null);
@@ -250,15 +251,17 @@ export default function Dashboard({
     carregarDados(mes);
   }, [mes]);
 
-  function abrirNovo(tipoPadrao = 'entrada', dataPadrao = '') {
+  function abrirNovo(tipoPadrao = 'entrada', dataPadrao = '', { fixo = true } = {}) {
     setItemEditando(null);
     setTipoNovoPadrao(tipoPadrao);
+    setTipoNovoFixo(Boolean(fixo));
     setDataNovaPadrao(dataPadrao || '');
     setModalAberto(true);
   }
 
   function abrirEdicao(item) {
     setItemEditando(item);
+    setTipoNovoFixo(false);
     setDataNovaPadrao('');
     setModalAberto(true);
   }
@@ -266,6 +269,7 @@ export default function Dashboard({
   function fecharModal() {
     setModalAberto(false);
     setItemEditando(null);
+    setTipoNovoFixo(false);
     setDataNovaPadrao('');
   }
 
@@ -831,7 +835,7 @@ export default function Dashboard({
                 recolhivel={true}
                 chaveRecolher={`financeiro_home_recolhido_${usuario.id}`}
                 textoBotaoVazio="+ Adicionar lançamento"
-                onAdicionar={() => abrirNovo('entrada')}
+                onAdicionar={() => abrirNovo('entrada', '', { fixo: false })}
                 onAlternarStatus={alternarStatus}
                 onEditar={abrirEdicao}
                 onEditarGrupo={setGrupoEditando}
@@ -1238,6 +1242,7 @@ export default function Dashboard({
         aberto={modalAberto}
         itemEditando={itemEditando}
         tipoInicial={tipoNovoPadrao}
+        tipoFixo={tipoNovoFixo}
         dataInicial={dataNovaPadrao}
         contas={contas}
         origensSugeridas={origensSugeridas}

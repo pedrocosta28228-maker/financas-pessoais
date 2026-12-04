@@ -47,6 +47,7 @@ export default function NovoLancamentoModal({
   aberto,
   itemEditando,
   tipoInicial = 'entrada',
+  tipoFixo = false,
   dataInicial = '',
   contas = [],
   origensSugeridas = [],
@@ -54,6 +55,7 @@ export default function NovoLancamentoModal({
   onSalvo,
 }) {
   const modoEdicao = Boolean(itemEditando);
+  const mostrarSeletorTipo = modoEdicao || !tipoFixo;
 
   const [tipo, setTipo] = useState('entrada');
   const [titulo, setTitulo] = useState('');
@@ -206,17 +208,47 @@ export default function NovoLancamentoModal({
   const ultimaDataPreview = somarMesesPreview(data, qtdParcelasValida - 1);
   const diaVencimento = data ? data.split('-')[2] : '';
 
+  const tituloModal = modoEdicao
+    ? 'Editar lançamento'
+    : !mostrarSeletorTipo
+      ? tipo === 'entrada'
+        ? 'Nova entrada'
+        : tipo === 'divida'
+          ? 'Nova dívida'
+          : 'Nova saída'
+      : 'Novo lançamento';
+
+  const subtituloModal = modoEdicao
+    ? 'Altere descrição, valor, data ou situação deste registro'
+    : !mostrarSeletorTipo
+      ? tipo === 'entrada'
+        ? 'Registre um valor recebido ou previsto para entrar'
+        : tipo === 'divida'
+          ? 'Registre uma dívida simples ou parcelada'
+          : 'Registre uma saída paga ou conta a pagar'
+      : 'Registre uma entrada, saída ou dívida parcelada';
+
+  const textoBotaoSalvar = salvando
+    ? 'Salvando...'
+    : modoEdicao
+      ? 'Salvar alterações'
+      : tipo === 'divida' && qtdParcelasValida > 1
+        ? `Adicionar ${qtdParcelasValida} parcelas`
+        : !mostrarSeletorTipo
+          ? tipo === 'entrada'
+            ? 'Salvar entrada'
+            : tipo === 'divida'
+              ? 'Salvar dívida'
+              : 'Salvar saída'
+          : 'Salvar lançamento';
+
   return (
     <div className="modal-backdrop" onClick={onFechar}>
       <div className="modal-card" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <div>
-            <h2>{modoEdicao ? 'Editar lançamento' : 'Novo lançamento'}</h2>
-            <p className="modal-subtitle">
-              {modoEdicao
-                ? 'Altere descrição, valor, data ou situação deste registro'
-                : 'Registre uma entrada, saída ou dívida parcelada'}
-            </p>
+            <h2>{tituloModal}</h2>
+            <p className="modal-subtitle">{subtituloModal}</p>
           </div>
           <button
             type="button"
@@ -228,29 +260,31 @@ export default function NovoLancamentoModal({
           </button>
         </div>
 
-        <div className="type-selector">
-          <button
-            type="button"
-            className={tipo === 'entrada' ? 'type-btn active entrada' : 'type-btn'}
-            onClick={() => trocarTipo('entrada')}
-          >
-            + Entrada
-          </button>
-          <button
-            type="button"
-            className={tipo === 'saida' ? 'type-btn active saida' : 'type-btn'}
-            onClick={() => trocarTipo('saida')}
-          >
-            - Saída
-          </button>
-          <button
-            type="button"
-            className={tipo === 'divida' ? 'type-btn active divida' : 'type-btn'}
-            onClick={() => trocarTipo('divida')}
-          >
-            ! Dívida
-          </button>
-        </div>
+        {mostrarSeletorTipo && (
+          <div className="type-selector">
+            <button
+              type="button"
+              className={tipo === 'entrada' ? 'type-btn active entrada' : 'type-btn'}
+              onClick={() => trocarTipo('entrada')}
+            >
+              + Entrada
+            </button>
+            <button
+              type="button"
+              className={tipo === 'saida' ? 'type-btn active saida' : 'type-btn'}
+              onClick={() => trocarTipo('saida')}
+            >
+              - Saída
+            </button>
+            <button
+              type="button"
+              className={tipo === 'divida' ? 'type-btn active divida' : 'type-btn'}
+              onClick={() => trocarTipo('divida')}
+            >
+              ! Dívida
+            </button>
+          </div>
+        )}
 
         <form onSubmit={handleSubmit} className="entry-form">
           <label className="field">
@@ -457,13 +491,7 @@ export default function NovoLancamentoModal({
               Cancelar
             </button>
             <button type="submit" className="btn-primary" disabled={salvando}>
-              {salvando
-                ? 'Salvando...'
-                : modoEdicao
-                  ? 'Salvar alterações'
-                  : tipo === 'divida' && qtdParcelasValida > 1
-                    ? `Adicionar ${qtdParcelasValida} parcelas`
-                    : 'Salvar lançamento'}
+              {textoBotaoSalvar}
             </button>
           </div>
         </form>
