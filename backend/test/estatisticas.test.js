@@ -105,3 +105,79 @@ test('Estatísticas: detecta salário recebido mesmo quando categoria não for e
   assert.equal(analise.meses[0].entradasRecebidasMes, 5000);
   assert.equal(analise.meses[0].entradasPrevistasMes, 0);
 });
+
+test('Estatísticas: calcula indiceQuitacao e comprometimentoAtual corretamente (com e sem dívidas/salário)', () => {
+  // Cenário 1: dívida zera no mês 1 (Jan/27) e salário real de dez = 2000
+  const analise = calcularAnaliseEstatisticas({
+    lancamentosTodos: [
+      {
+        id: 1,
+        titulo: 'Salário de Dezembro',
+        valor: 2000,
+        tipo: 'entrada',
+        categoria: 'Salário',
+        data: '2026-12-04',
+        status: 'pago',
+      },
+      {
+        id: 2,
+        titulo: 'Parcela Celular (1/2)',
+        valor: 300,
+        tipo: 'divida',
+        categoria: 'Parcelamento',
+        data: '2026-12-10',
+        status: 'pago',
+        descontar_saldo: 1,
+      },
+      {
+        id: 3,
+        titulo: 'Parcela Celular (2/2)',
+        valor: 300,
+        tipo: 'divida',
+        categoria: 'Parcelamento',
+        data: '2027-01-10',
+        status: 'pendente',
+      },
+      {
+        id: 4,
+        titulo: 'Internet',
+        valor: 100,
+        tipo: 'saida',
+        categoria: 'Moradia',
+        data: '2026-12-02',
+        status: 'pago',
+        descontar_saldo: 1,
+      },
+    ],
+    resumoGeral: { saldoReal: 1600, dividasPendentes: 300 },
+    salarioConfig: { valor: 1800, diaPagamento: 5 },
+    despesasFixas: [
+      { id: 10, titulo: 'Internet', valor: 100, dia_vencimento: 5, ativa: 1 },
+      { id: 11, titulo: 'Academia', valor: 100, dia_vencimento: 15, ativa: 1 },
+    ],
+    dataReferencia: new Date(2026, 11, 4),
+  });
+
+  // Dívida pendente acaba em Jan/27 (idx 1)
+  assert.equal(analise.indiceQuitacao, 1);
+
+  // Comprometimento do mês atual: rendaBase = 2000, fixas = 200 (sem duplicar Internet já paga!), dívidas do mês = 300
+  assert.equal(analise.comprometimentoAtual.rendaBase, 2000);
+  assert.equal(analise.comprometimentoAtual.fixasMes, 200);
+  assert.equal(analise.comprometimentoAtual.dividasMes, 300);
+  assert.equal(analise.comprometimentoAtual.totalComprometido, 500);
+  assert.equal(analise.comprometimentoAtual.pctComprometido, 25);
+  assert.equal(analise.comprometimentoAtual.livre, 1500);
+
+  // Cenário 2: sem dívidas e sem salário -> indiceQuitacao null e sem NaN
+  const semNada = calcularAnaliseEstatisticas({
+    lancamentosTodos: [],
+    resumoGeral: { saldoReal: 500, dividasPendentes: 0 },
+    salarioConfig: null,
+    despesasFixas: [],
+    dataReferencia: new Date(2026, 11, 4),
+  });
+  assert.equal(semNada.indiceQuitacao, null);
+  assert.equal(semNada.comprometimentoAtual.rendaBase, 0);
+  assert.equal(semNada.comprometimentoAtual.pctComprometido, 0);
+});

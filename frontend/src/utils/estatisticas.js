@@ -89,6 +89,7 @@ export function calcularAnaliseEstatisticas({
   const entradasPendentesPorMes = {};
   const saidasPagasPorMes = {};
   const dividasPorMes = {};
+  const dividasTotaisPorMes = {};
   const outrasSaidasPorMes = {};
   const salarioRecebidoPorMes = {};
   const salarioPendentePorMes = {};
@@ -112,17 +113,22 @@ export function calcularAnaliseEstatisticas({
           salarioPendentePorMes[mesRef] = true;
         }
       }
-    } else if (item.status === 'pendente') {
+    } else {
       if (item.tipo === 'divida') {
-        dividasPorMes[mesRef] = (dividasPorMes[mesRef] || 0) + val;
-        if (!ultimaDataDividaPendente || item.data > ultimaDataDividaPendente) {
-          ultimaDataDividaPendente = item.data;
-        }
-      } else {
-        outrasSaidasPorMes[mesRef] = (outrasSaidasPorMes[mesRef] || 0) + val;
+        dividasTotaisPorMes[mesRef] = (dividasTotaisPorMes[mesRef] || 0) + val;
       }
-    } else if (item.descontar_saldo !== 0) {
-      saidasPagasPorMes[mesRef] = (saidasPagasPorMes[mesRef] || 0) + val;
+      if (item.status === 'pendente') {
+        if (item.tipo === 'divida') {
+          dividasPorMes[mesRef] = (dividasPorMes[mesRef] || 0) + val;
+          if (!ultimaDataDividaPendente || item.data > ultimaDataDividaPendente) {
+            ultimaDataDividaPendente = item.data;
+          }
+        } else {
+          outrasSaidasPorMes[mesRef] = (outrasSaidasPorMes[mesRef] || 0) + val;
+        }
+      } else if (item.descontar_saldo !== 0) {
+        saidasPagasPorMes[mesRef] = (saidasPagasPorMes[mesRef] || 0) + val;
+      }
     }
   }
 
@@ -244,10 +250,46 @@ export function calcularAnaliseEstatisticas({
     { jaEntrou: 0, previstoEntrar: 0, vaiSair: 0, jaSaiu: 0 }
   );
 
+  // Índice do primeiro mês em que a dívida pendente chega a zero (quando existem dívidas)
+  const dividaInicial = Number(resumoGeral?.dividasPendentes) || 0;
+  let indiceQuitacao = null;
+  if (dividaInicial > 0) {
+    const idxZero = meses.findIndex((m) => m.dividaRestante <= 0);
+    if (idxZero >= 0) indiceQuitacao = idxZero;
+  }
+
+  // Comprometimento estrutural do mês atual (Despesas fixas ativas + Dívidas do mês atual vs renda base)
+  const mesAtualObj = meses[0];
+  const rendaBase =
+    mesAtualObj && mesAtualObj.totalEntradasMes > 0
+      ? mesAtualObj.totalEntradasMes
+      : Number(salarioConfig?.valor) || 0;
+  const fixasMes = Math.round(totalFixasMensal * 100) / 100;
+  const dividasMesAtual = Math.round((dividasTotaisPorMes[mesAtualStr] || 0) * 100) / 100;
+  const totalComprometido = Math.round((fixasMes + dividasMesAtual) * 100) / 100;
+  const livre = Math.round((rendaBase - totalComprometido) * 100) / 100;
+  const pctFixas = rendaBase > 0 ? Math.round((fixasMes / rendaBase) * 100) : 0;
+  const pctDividas = rendaBase > 0 ? Math.round((dividasMesAtual / rendaBase) * 100) : 0;
+  const pctComprometido = rendaBase > 0 ? Math.round((totalComprometido / rendaBase) * 100) : 0;
+
+  const comprometimentoAtual = {
+    rendaBase: Math.round(rendaBase * 100) / 100,
+    fixasMes,
+    dividasMes: dividasMesAtual,
+    totalComprometido,
+    livre,
+    pctFixas,
+    pctDividas,
+    pctComprometido,
+    temRendaBase: rendaBase > 0,
+  };
+
   return {
     mesAtualStr,
     meses,
     mesQuitacao,
+    indiceQuitacao,
+    comprometimentoAtual,
     totalFixasMensal: Math.round(totalFixasMensal * 100) / 100,
     saldoEm12Meses: meses[meses.length - 1]?.saldoAcumulado ?? (Number(resumoGeral?.saldoReal) || 0),
     totais12Meses,

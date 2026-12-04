@@ -2857,6 +2857,362 @@ select {
   font-size: 0.78rem;
 }
 
+.stats-inline-cta {
+  align-self: flex-start;
+  margin-top: 2px;
+  font-size: 0.8rem;
+}
+
+/* Camada 2: Card Protagonista do Gráfico + Tooltip Flutuante */
+.stats-hero-chart {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.stats-hero-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.stats-hero-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.stats-chart-stage {
+  position: relative;
+}
+
+.stats-hero-svg {
+  min-width: 560px;
+}
+
+.svg-payoff-label {
+  fill: var(--green-text);
+  font-size: 11px;
+  font-weight: 700;
+  font-family: inherit;
+}
+
+.svg-point-group:focus {
+  outline: none;
+}
+
+.stats-hover-tooltip {
+  position: absolute;
+  top: 14px;
+  z-index: 25;
+  width: 248px;
+  padding: 13px 15px;
+  border-radius: 14px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-popover);
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  transition: left 0.14s ease, opacity 0.14s ease;
+}
+
+.stats-hover-tooltip.flip-right {
+  transform: translateX(14px);
+}
+
+.stats-hover-tooltip.flip-left {
+  transform: translateX(calc(-100% - 14px));
+}
+
+.stats-tooltip-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.stats-tooltip-head strong {
+  font-size: 0.88rem;
+  font-weight: 800;
+  color: var(--text);
+}
+
+.stats-tooltip-badge {
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+}
+
+.stats-tooltip-badge.atual {
+  background: var(--primary-soft);
+  color: var(--primary-text);
+  border: 1px solid var(--primary-border);
+}
+
+.stats-tooltip-badge.quitado {
+  background: var(--green-soft);
+  color: var(--green-text);
+  border: 1px solid var(--green-border);
+}
+
+.stats-tooltip-hero {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+}
+
+.stats-tooltip-hero > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.stats-tooltip-hero span {
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.stats-tooltip-hero strong {
+  font-size: 0.86rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.stats-tooltip-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.stats-tooltip-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 0.78rem;
+}
+
+.stats-tooltip-row span {
+  color: var(--muted);
+}
+
+.stats-tooltip-row strong {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.stats-tooltip-row.total {
+  margin-top: 4px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+  font-weight: 700;
+}
+
+.stats-tooltip-row.total span {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.stats-chart-hint {
+  font-size: 0.76rem;
+  color: var(--muted);
+  text-align: right;
+  margin-top: -4px;
+}
+
+/* Camada 3: Dois Cards Lado a Lado (Comprometimento + Categorias) */
+.stats-bottom-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+  align-items: start;
+}
+
+.stats-support-card {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.stats-support-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.stats-base-chip {
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--muted);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-variant-numeric: tabular-nums;
+}
+
+.stats-empty-block {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 8px 0;
+  font-size: 0.88rem;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.commit-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.commit-headline {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.commit-pct {
+  font-size: 1.9rem;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.commit-headline span {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.commit-bar {
+  width: 100%;
+  height: 10px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  overflow: hidden;
+  display: flex;
+  gap: 2px;
+}
+
+.commit-seg {
+  height: 100%;
+  transition: width 0.3s ease;
+}
+
+.commit-seg.fixas {
+  background: #3b82f6;
+}
+
+.commit-seg.dividas {
+  background: #e05a63;
+}
+
+.commit-seg.livre {
+  background: #10b981;
+}
+
+.commit-rows {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.commit-rows li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 0.86rem;
+}
+
+.commit-rows li.livre-row {
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.commit-row-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.commit-rows li strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.commit-rows li strong small {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--muted);
+  min-width: 30px;
+  text-align: right;
+}
+
+.stats-bars.clean {
+  gap: 13px;
+}
+
+.stat-bar-track.thin {
+  height: 6px;
+}
+
+.stats-show-more {
+  align-self: flex-start;
+  font-size: 0.82rem;
+}
+
+@media (max-width: 900px) {
+  .stats-bottom-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .stats-hover-tooltip,
+  .stats-hover-tooltip.flip-left,
+  .stats-hover-tooltip.flip-right {
+    position: static;
+    transform: none;
+    width: 100%;
+    margin-top: 10px;
+    pointer-events: auto;
+  }
+  .stats-chart-hint {
+    text-align: left;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stats-hover-tooltip,
+  .commit-seg {
+    transition: none;
+  }
+}
+
 .chart-panel {
   display: flex;
   flex-direction: column;
@@ -2931,7 +3287,7 @@ select {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  padding: 24px 0 30px;
+  padding: 8px 0 30px;
   font-size: 0.7rem;
   font-weight: 600;
   color: var(--muted);
@@ -2946,7 +3302,7 @@ select {
 
 .columns-grid-lines {
   position: absolute;
-  inset: 24px 0 30px;
+  inset: 8px 0 30px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
