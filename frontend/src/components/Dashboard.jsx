@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
 import Sidebar from './Sidebar.jsx';
 import Charts from './Charts.jsx';
@@ -154,6 +154,8 @@ export default function Dashboard({
   const [secaoAtiva, setSecaoAtiva] = useState('visao_geral');
   const [perfilAberto, setPerfilAberto] = useState(false);
   const [agenteAberto, setAgenteAberto] = useState(false);
+  const [menuRadialAberto, setMenuRadialAberto] = useState(false);
+  const menuRadialRef = useRef(null);
   const [sidebarRecolhida, setSidebarRecolhida] = useState(() => {
     return localStorage.getItem('financeiro_sidebar_recolhida') === 'true';
   });
@@ -195,6 +197,7 @@ export default function Dashboard({
   });
   const [modalAberto, setModalAberto] = useState(false);
   const [tipoNovoPadrao, setTipoNovoPadrao] = useState('entrada');
+  const [dataNovaPadrao, setDataNovaPadrao] = useState('');
   const [itemEditando, setItemEditando] = useState(null);
   const [grupoEditando, setGrupoEditando] = useState(null);
   const [itemPagando, setItemPagando] = useState(null);
@@ -247,20 +250,23 @@ export default function Dashboard({
     carregarDados(mes);
   }, [mes]);
 
-  function abrirNovo(tipoPadrao = 'entrada') {
+  function abrirNovo(tipoPadrao = 'entrada', dataPadrao = '') {
     setItemEditando(null);
     setTipoNovoPadrao(tipoPadrao);
+    setDataNovaPadrao(dataPadrao || '');
     setModalAberto(true);
   }
 
   function abrirEdicao(item) {
     setItemEditando(item);
+    setDataNovaPadrao('');
     setModalAberto(true);
   }
 
   function fecharModal() {
     setModalAberto(false);
     setItemEditando(null);
+    setDataNovaPadrao('');
   }
 
   async function handleSalvo(dataDoLancamento, meta = {}) {
@@ -419,12 +425,44 @@ export default function Dashboard({
             ? 'Nova entrada'
             : 'Novo lançamento';
 
+  // Fecha o menu radial ao trocar de seção
+  useEffect(() => {
+    setMenuRadialAberto(false);
+  }, [secaoAtiva]);
+
+  // Fecha o menu radial ao clicar fora ou pressionar ESC
+  useEffect(() => {
+    if (!menuRadialAberto) return;
+
+    function onPointerDown(e) {
+      if (menuRadialRef.current && !menuRadialRef.current.contains(e.target)) {
+        setMenuRadialAberto(false);
+      }
+    }
+
+    function onKeyDown(e) {
+      if (e.key === 'Escape') setMenuRadialAberto(false);
+    }
+
+    document.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [menuRadialAberto]);
+
   function clicarBotaoTopo() {
     if (secaoAtiva === 'metas') {
       setAbrirNovaMetaSignal((n) => n + 1);
       return;
     }
-    abrirNovo(tipoBotaoTopo);
+    setMenuRadialAberto((aberto) => !aberto);
+  }
+
+  function escolherTipoMenuRadial(tipo) {
+    setMenuRadialAberto(false);
+    abrirNovo(tipo);
   }
 
   return (
@@ -460,18 +498,92 @@ export default function Dashboard({
               {salarioConfig ? 'Editar salário' : 'Registrar salário'}
             </button>
 
-            <button
-              type="button"
-              className="btn-add-icon"
-              onClick={clicarBotaoTopo}
-              title={labelBotaoTopo}
-              aria-label={labelBotaoTopo}
-            >
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M12 5v14" />
-                <path d="M5 12h14" />
-              </svg>
-            </button>
+            <div className="radial-add-wrap" ref={menuRadialRef}>
+              <button
+                type="button"
+                className={menuRadialAberto ? 'btn-add-icon open' : 'btn-add-icon'}
+                onClick={clicarBotaoTopo}
+                title={
+                  secaoAtiva === 'metas'
+                    ? labelBotaoTopo
+                    : menuRadialAberto
+                      ? 'Fechar opções'
+                      : 'Novo lançamento'
+                }
+                aria-label={
+                  secaoAtiva === 'metas'
+                    ? labelBotaoTopo
+                    : menuRadialAberto
+                      ? 'Fechar opções de novo lançamento'
+                      : 'Abrir opções de novo lançamento'
+                }
+                aria-expanded={secaoAtiva === 'metas' ? undefined : menuRadialAberto}
+              >
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M12 5v14" />
+                  <path d="M5 12h14" />
+                </svg>
+              </button>
+
+              {secaoAtiva !== 'metas' && (
+                <div
+                  className={menuRadialAberto ? 'radial-add-arc open' : 'radial-add-arc'}
+                  aria-hidden={!menuRadialAberto}
+                >
+                  <div className="radial-arc-track" aria-hidden="true" />
+
+                  <button
+                    type="button"
+                    className="radial-action entrada"
+                    tabIndex={menuRadialAberto ? 0 : -1}
+                    onClick={() => escolherTipoMenuRadial('entrada')}
+                    title="Nova entrada"
+                  >
+                    <span className="radial-action-circle" aria-hidden="true">
+                      <span className="radial-money-icon">+$</span>
+                    </span>
+                    <span className="radial-action-label">Entrada</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    className="radial-action saida"
+                    tabIndex={menuRadialAberto ? 0 : -1}
+                    onClick={() => escolherTipoMenuRadial('saida')}
+                    title="Nova saída"
+                  >
+                    <span className="radial-action-circle" aria-hidden="true">
+                      <span className="radial-money-icon">−$</span>
+                    </span>
+                    <span className="radial-action-label">Saída</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    className="radial-action divida"
+                    tabIndex={menuRadialAberto ? 0 : -1}
+                    onClick={() => escolherTipoMenuRadial('divida')}
+                    title="Nova dívida"
+                  >
+                    <span className="radial-action-circle" aria-hidden="true">
+                      <svg
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2.2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      >
+                        <rect x="2" y="5" width="20" height="14" rx="2.5" />
+                        <path d="M2 10h20" />
+                        <path d="M7 15h4" />
+                      </svg>
+                    </span>
+                    <span className="radial-action-label">Dívida</span>
+                  </button>
+                </div>
+              )}
+            </div>
 
             <button
               type="button"
@@ -703,6 +815,7 @@ export default function Dashboard({
                 dividasTodas={lancamentosTodos}
                 mesExterno={mes}
                 onAlternarStatus={alternarStatus}
+                onAdicionarNoDia={(tipo, dataIso) => abrirNovo(tipo, dataIso)}
               />
 
               <ListaLancamentos
@@ -897,6 +1010,7 @@ export default function Dashboard({
                 dividasTodas={dividasCalendario}
                 mesExterno={mes}
                 onAlternarStatus={alternarStatus}
+                onAdicionarNoDia={(tipo, dataIso) => abrirNovo(tipo, dataIso)}
               />
 
               {/* Resumo por Cartão / Pessoa (quando houver dívidas com origem cadastrada) */}
@@ -1124,6 +1238,7 @@ export default function Dashboard({
         aberto={modalAberto}
         itemEditando={itemEditando}
         tipoInicial={tipoNovoPadrao}
+        dataInicial={dataNovaPadrao}
         contas={contas}
         origensSugeridas={origensSugeridas}
         onFechar={fecharModal}

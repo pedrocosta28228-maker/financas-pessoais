@@ -1,36 +1,6 @@
 import { useMemo, useState } from 'react';
-import { encontrarLancamentoDespesaNoMes } from './DespesasFixasSection.jsx';
 import InfoTip from './InfoTip.jsx';
-
-const NOMES_MESES_CURTOS = [
-  'Jan',
-  'Fev',
-  'Mar',
-  'Abr',
-  'Mai',
-  'Jun',
-  'Jul',
-  'Ago',
-  'Set',
-  'Out',
-  'Nov',
-  'Dez',
-];
-
-const NOMES_MESES_COMPLETOS = [
-  'Janeiro',
-  'Fevereiro',
-  'Março',
-  'Abril',
-  'Maio',
-  'Junho',
-  'Julho',
-  'Agosto',
-  'Setembro',
-  'Outubro',
-  'Novembro',
-  'Dezembro',
-];
+import { calcularAnaliseEstatisticas } from '../utils/estatisticas.js';
 
 const CORES_CATEGORIA = {
   'Cartão de crédito': '#a855f7',
@@ -61,6 +31,33 @@ const PALETA_FALLBACK = [
   '#06b6d4',
 ];
 
+const SERIES_FLUXO = [
+  {
+    id: 'jaEntrou',
+    label: 'Já entrou',
+    campo: 'entradasRecebidasMes',
+    cor: '#10b981',
+    classeBarra: 'recebido',
+    prefixoTooltip: 'Já entrou',
+  },
+  {
+    id: 'previstoEntrar',
+    label: 'Previsto entrar',
+    campo: 'entradasPrevistasMes',
+    cor: '#3b82f6',
+    classeBarra: 'previsto',
+    prefixoTooltip: 'Previsto entrar',
+  },
+  {
+    id: 'vaiSair',
+    label: 'Vai sair',
+    campo: 'saidasPrevistasMes',
+    cor: '#ef4444',
+    classeBarra: 'divida',
+    prefixoTooltip: 'Vai sair',
+  },
+];
+
 function corDaCategoria(nome, indice) {
   return CORES_CATEGORIA[nome] || PALETA_FALLBACK[indice % PALETA_FALLBACK.length];
 }
@@ -81,23 +78,12 @@ function formatarMoedaCurta(valor) {
   return `${sinal}R$ ${Math.round(abs)}`;
 }
 
-function somarMesIso(anoBase, mesBase1a12, delta) {
-  const total = anoBase * 12 + (mesBase1a12 - 1) + delta;
-  const ano = Math.floor(total / 12);
-  const mes = (total % 12) + 1;
-  return {
-    iso: `${ano}-${String(mes).padStart(2, '0')}`,
-    curto: `${NOMES_MESES_CURTOS[mes - 1]}/${String(ano).slice(2)}`,
-    completo: `${NOMES_MESES_COMPLETOS[mes - 1]} de ${ano}`,
-  };
-}
-
 /**
  * Aba de Estatísticas e Projeção Futura (próximos 12 meses):
- * - Destaca em qual mês você termina de pagar todas as dívidas cadastradas
- * - Gráfico 1 (Linha): Evolução do saldo acumulado ao longo dos próximos 12 meses
- * - Gráfico 2 (Colunas): Salário previsto (verde) x Dívidas e contas (amarelo) caindo mês a mês
- * - Ranking de gastos e dívidas por categoria
+ * - Destaca o que já entrou no mês atual, quando acabam as dívidas e a projeção em 12 meses
+ * - Gráfico 1 (Colunas filtráveis): Já entrou × Previsto entrar × Vai sair mês a mês
+ * - Gráfico 2 (Linhas filtráveis): Evolução do saldo acumulado × Dívida restante
+ * - Ranking por categoria (geral ou mês selecionado)
  */
 export default function EstatisticasView({
   lancamentosTodos,
@@ -107,157 +93,82 @@ export default function EstatisticasView({
   onConfigurarSalario,
 }) {
   const [mesSelecionadoIdx, setMesSelecionadoIdx] = useState(0);
+  const [filtrosFluxo, setFiltrosFluxo] = useState({
+    jaEntrou: true,
+    previstoEntrar: true,
+    vaiSair: true,
+  });
+  const [filtrosLinha, setFiltrosLinha] = useState({
+    saldo: true,
+    divida: true,
+  });
+  const [escopoCategorias, setEscopoCategorias] = useState('geral'); // 'geral' | 'mes'
 
-  const analise = useMemo(() => {
-    const hoje = new Date();
-    const anoHoje = hoje.getFullYear();
-    const mesHoje = hoje.getMonth() + 1;
-    const diaHoje = hoje.getDate();
-    const mesAtualStr = `${anoHoje}-${String(mesHoje).padStart(2, '0')}`;
-
-    // Mapa de compromissos pendentes (dívidas e saídas) e entradas pendentes por mês
-    const dividasPorMes = {};
-    const outrasSaidasPorMes = {};
-    const entradasPendentesPorMes = {};
-    const salarioRecebidoPorMes = {};
-
-    let ultimaDataDividaPendente = null;
-
-    for (const item of lancamentosTodos) {
-      const mesRef = item.data.slice(0, 7);
-
-      if (item.tipo === 'entrada') {
-        if (item.status === 'pendente') {
-          entradasPendentesPorMes[mesRef] =
-            (entradasPendentesPorMes[mesRef] || 0) + item.valor;
-        } else if (item.categoria === 'Salário') {
-          salarioRecebidoPorMes[mesRef] = true;
-        }
-      } else if (item.status === 'pendente') {
-        if (item.tipo === 'divida') {
-          dividasPorMes[mesRef] = (dividasPorMes[mesRef] || 0) + item.valor;
-          if (!ultimaDataDividaPendente || item.data > ultimaDataDividaPendente) {
-            ultimaDataDividaPendente = item.data;
-          }
-        } else {
-          outrasSaidasPorMes[mesRef] =
-            (outrasSaidasPorMes[mesRef] || 0) + item.valor;
-        }
-      }
-    }
-
-    // Despesas fixas ativas entram nos meses futuros (e no mês atual se ainda não venceu nem foi lançada)
-    const despesasFixasAtivas = despesasFixas.filter((d) => d.ativa !== 0);
-    const totalFixasMensal = despesasFixasAtivas.reduce((acc, d) => acc + d.valor, 0);
-
-    // Monta a projeção para os próximos 12 meses (a partir do mês atual)
-    const meses = [];
-    let saldoAcumulado = resumoGeral.saldoReal;
-    let dividaRestante = resumoGeral.dividasPendentes;
-
-    for (let i = 0; i < 12; i++) {
-      const m = somarMesIso(anoHoje, mesHoje, i);
-      const dividasMes = dividasPorMes[m.iso] || 0;
-      const outrasSaidasMes = outrasSaidasPorMes[m.iso] || 0;
-
-      let fixasPrevistasMes = 0;
-      for (const df of despesasFixasAtivas) {
-        const jaLancada = Boolean(
-          encontrarLancamentoDespesaNoMes(df, m.iso, lancamentosTodos)
-        );
-        if (jaLancada) continue;
-        if (m.iso > mesAtualStr || (m.iso === mesAtualStr && diaHoje <= df.dia_vencimento)) {
-          fixasPrevistasMes += df.valor;
-        }
-      }
-
-      const saidasPrevistasMes = dividasMes + outrasSaidasMes + fixasPrevistasMes;
-
-      // Salário previsto entra nos meses futuros (e no mês atual só se ainda não recebeu e ainda não passou o dia)
-      let salarioPrevistoMes = 0;
-      if (salarioConfig) {
-        if (m.iso > mesAtualStr) {
-          salarioPrevistoMes = salarioRecebidoPorMes[m.iso]
-            ? 0
-            : salarioConfig.valor;
-        } else if (
-          m.iso === mesAtualStr &&
-          !salarioRecebidoPorMes[m.iso] &&
-          diaHoje <= salarioConfig.diaPagamento
-        ) {
-          salarioPrevistoMes = salarioConfig.valor;
-        }
-      }
-
-      const entradasPrevistasMes =
-        salarioPrevistoMes + (entradasPendentesPorMes[m.iso] || 0);
-      const sobraMes = entradasPrevistasMes - saidasPrevistasMes;
-      saldoAcumulado += sobraMes;
-      dividaRestante = Math.max(0, Math.round((dividaRestante - dividasMes) * 100) / 100);
-
-      meses.push({
-        ...m,
-        salarioPrevistoMes,
-        entradasPrevistasMes,
-        dividasMes,
-        fixasPrevistasMes,
-        saidasPrevistasMes,
-        sobraMes,
-        saldoAcumulado,
-        dividaRestante,
-      });
-    }
-
-    // Mês em que termina de pagar todas as dívidas pendentes
-    let mesQuitacao = null;
-    if (ultimaDataDividaPendente) {
-      const [anoUlt, mesUlt] = ultimaDataDividaPendente.split('-').map(Number);
-      const diffMeses = (anoUlt - anoHoje) * 12 + (mesUlt - mesHoje);
-      mesQuitacao = {
-        texto: `${NOMES_MESES_COMPLETOS[mesUlt - 1]} de ${anoUlt}`,
-        mesesRestantes: Math.max(0, diffMeses),
-      };
-    }
-
-    // Categorias (saídas + dívidas)
-    const mapaCategorias = {};
-    for (const item of lancamentosTodos) {
-      if (item.tipo === 'saida' || item.tipo === 'divida') {
-        mapaCategorias[item.categoria] =
-          (mapaCategorias[item.categoria] || 0) + item.valor;
-      }
-    }
-    const categorias = Object.entries(mapaCategorias)
-      .map(([categoria, valor]) => ({ categoria, valor }))
-      .sort((a, b) => b.valor - a.valor);
-
-    return {
-      meses,
-      mesQuitacao,
-      totalFixasMensal,
-      saldoEm12Meses: meses[meses.length - 1]?.saldoAcumulado ?? resumoGeral.saldoReal,
-      categorias,
-      maxCategoria: Math.max(...categorias.map((c) => c.valor), 1),
-    };
-  }, [lancamentosTodos, resumoGeral, salarioConfig, despesasFixas]);
+  const analise = useMemo(
+    () =>
+      calcularAnaliseEstatisticas({
+        lancamentosTodos,
+        resumoGeral,
+        salarioConfig,
+        despesasFixas,
+      }),
+    [lancamentosTodos, resumoGeral, salarioConfig, despesasFixas]
+  );
 
   const mesFoco = analise.meses[mesSelecionadoIdx] || analise.meses[0];
+  const mesAtualDados = analise.meses[0];
 
-  // Geometria do Gráfico de Linha duplo (Saldo Acumulado x Dívida Restante)
+  const seriesAtivas = SERIES_FLUXO.filter((s) => filtrosFluxo[s.id]);
+  const todosFiltrosFluxoAtivos = seriesAtivas.length === SERIES_FLUXO.length;
+
+  function alternarFiltroFluxo(id) {
+    setFiltrosFluxo((atual) => {
+      const proximo = { ...atual, [id]: !atual[id] };
+      const qtdAtivos = Object.values(proximo).filter(Boolean).length;
+      if (qtdAtivos === 0) {
+        return { jaEntrou: true, previstoEntrar: true, vaiSair: true };
+      }
+      return proximo;
+    });
+  }
+
+  function ativarTodosFiltrosFluxo() {
+    setFiltrosFluxo({ jaEntrou: true, previstoEntrar: true, vaiSair: true });
+  }
+
+  function alternarFiltroLinha(id) {
+    setFiltrosLinha((atual) => {
+      const proximo = { ...atual, [id]: !atual[id] };
+      if (!proximo.saldo && !proximo.divida) {
+        return { saldo: true, divida: true };
+      }
+      return proximo;
+    });
+  }
+
+  // Escala dinâmica do gráfico de colunas baseada apenas nas séries visíveis
+  const maxBarra = Math.max(
+    ...analise.meses.flatMap((m) => seriesAtivas.map((s) => m[s.campo] || 0)),
+    100
+  );
+
+  // Geometria do Gráfico de Linha duplo (Saldo Acumulado × Dívida Restante)
   const svgW = 760;
   const svgH = 235;
-  const padX = 52;
+  const padX = 56;
   const padTop = 20;
   const padBottom = 34;
   const plotW = svgW - padX * 2;
   const plotH = svgH - padTop - padBottom;
 
-  const valoresTodos = analise.meses.flatMap((m) => [
-    m.saldoAcumulado,
-    m.dividaRestante,
-  ]);
-  const minLinha = Math.min(...valoresTodos, 0);
-  const maxLinha = Math.max(...valoresTodos, 100);
+  const valoresLinhaVisiveis = analise.meses.flatMap((m) => {
+    const vals = [];
+    if (filtrosLinha.saldo) vals.push(m.saldoAcumulado);
+    if (filtrosLinha.divida) vals.push(m.dividaRestante);
+    return vals;
+  });
+  const minLinha = Math.min(...valoresLinhaVisiveis, 0);
+  const maxLinha = Math.max(...valoresLinhaVisiveis, 100);
   const rangeLinha = Math.max(maxLinha - minLinha, 1);
 
   const mapY = (v) => padTop + plotH - ((v - minLinha) / rangeLinha) * plotH;
@@ -283,32 +194,32 @@ export default function EstatisticasView({
   const pathAreaSaldo = `${pathSaldo} L ${pontosLinha[pontosLinha.length - 1].x.toFixed(1)} ${baseY} L ${pontosLinha[0].x.toFixed(1)} ${baseY} Z`;
   const pathAreaDivida = `${pathDivida} L ${pontosLinha[pontosLinha.length - 1].x.toFixed(1)} ${baseY} L ${pontosLinha[0].x.toFixed(1)} ${baseY} Z`;
 
-  // Geometria do Gráfico de Colunas Agrupadas (Salário/Entradas x Dívidas/Saídas)
-  const maxBarra = Math.max(
-    ...analise.meses.map((m) => Math.max(m.entradasPrevistasMes, m.saidasPrevistasMes)),
-    100
-  );
+  const categoriasExibidas =
+    escopoCategorias === 'mes' && mesFoco
+      ? analise.categoriasPorMes[mesFoco.iso] || []
+      : analise.categorias;
+  const maxCategoriaExibida = Math.max(...categoriasExibidas.map((c) => c.valor), 1);
 
   return (
     <div className="stats-view">
       {/* Cards de resumo histórico e futuro */}
-      <section className="summary-grid">
-        <div className="card">
+      <section className="summary-grid stats-kpi-grid">
+        <div className="card stats-kpi-card">
           <div className="card-label-row">
-            <span className="card-label">Já entrou</span>
-            <InfoTip texto="Total histórico de todas as entradas já recebidas até hoje." />
+            <span className="card-label">
+              Já entrou ({mesAtualDados?.curto || 'mês atual'})
+            </span>
+            <InfoTip texto="Soma das entradas já recebidas neste mês (como seu salário real). Abaixo aparece o acumulado histórico." />
           </div>
           <strong className="card-value positive">
-            {formatarMoeda(resumoGeral.entradasRecebidas)}
+            {formatarMoeda(mesAtualDados?.entradasRecebidasMes || 0)}
           </strong>
-          {resumoGeral.saidasPagas > 0 && (
-            <span className="card-sub">
-              Saídas pagas: {formatarMoeda(resumoGeral.saidasPagas)}
-            </span>
-          )}
+          <span className="card-sub">
+            Total histórico: {formatarMoeda(resumoGeral.entradasRecebidas)}
+          </span>
         </div>
 
-        <div className="card">
+        <div className="card stats-kpi-card">
           <div className="card-label-row">
             <span className="card-label">Fim das dívidas</span>
             <InfoTip texto="Mês de vencimento da última parcela de dívida pendente cadastrada." />
@@ -318,7 +229,7 @@ export default function EstatisticasView({
           >
             {analise.mesQuitacao ? analise.mesQuitacao.texto : 'Sem dívidas!'}
           </strong>
-          {analise.mesQuitacao && (
+          {analise.mesQuitacao ? (
             <span className="card-sub">
               {analise.mesQuitacao.mesesRestantes === 0
                 ? 'Última parcela vence neste mês'
@@ -326,10 +237,12 @@ export default function EstatisticasView({
                     analise.mesQuitacao.mesesRestantes === 1 ? 'mês' : 'meses'
                   }`}
             </span>
+          ) : (
+            <span className="card-sub">Nenhuma parcela pendente</span>
           )}
         </div>
 
-        <div className="card">
+        <div className="card stats-kpi-card">
           <div className="card-label-row">
             <span className="card-label">Projeção (12 meses)</span>
             <InfoTip texto="Saldo acumulado estimado daqui a 12 meses somando seu salário fixo e descontando dívidas e despesas fixas." />
@@ -364,52 +277,239 @@ export default function EstatisticasView({
         </div>
       )}
 
-      {/* Barra de inspeção do mês selecionado nos gráficos */}
+      {/* Inspetor interativo do mês selecionado nos gráficos */}
       {mesFoco && (
         <section className="panel focus-month-bar">
-          <div>
-            <span className="focus-label">Mês selecionado nos gráficos</span>
-            <strong>{mesFoco.completo}</strong>
+          <div className="focus-month-head">
+            <div className="focus-month-title-group">
+              <span className="focus-label">Raio-X do mês selecionado</span>
+              <div className="focus-month-name-row">
+                <strong>{mesFoco.completo}</strong>
+                {mesFoco.ehMesAtual && (
+                  <span className="focus-current-badge">Mês atual</span>
+                )}
+              </div>
+            </div>
+
+            <div className="focus-month-nav" aria-label="Trocar mês inspecionado">
+              <button
+                type="button"
+                className="month-arrow"
+                onClick={() => setMesSelecionadoIdx((i) => Math.max(0, i - 1))}
+                disabled={mesSelecionadoIdx === 0}
+                title="Mês anterior"
+                aria-label="Mês anterior"
+              >
+                ‹
+              </button>
+              <button
+                type="button"
+                className="month-arrow"
+                onClick={() =>
+                  setMesSelecionadoIdx((i) => Math.min(analise.meses.length - 1, i + 1))
+                }
+                disabled={mesSelecionadoIdx === analise.meses.length - 1}
+                title="Próximo mês"
+                aria-label="Próximo mês"
+              >
+                ›
+              </button>
+            </div>
           </div>
-          <div className="focus-metrics">
-            <div>
-              <span>Previsto entrar</span>
+
+          <div className="focus-metrics-grid">
+            <div className="focus-metric-tile recebido">
+              <span>Já entrou</span>
               <strong className="positive">
+                + {formatarMoeda(mesFoco.entradasRecebidasMes)}
+              </strong>
+            </div>
+
+            <div className="focus-metric-tile previsto">
+              <span>Previsto entrar</span>
+              <strong className="info">
                 + {formatarMoeda(mesFoco.entradasPrevistasMes)}
               </strong>
             </div>
-            <div>
-              <span>{mesFoco.fixasPrevistasMes > 0 ? 'Fixas + dívidas' : 'Dívidas / A sair'}</span>
+
+            <div className="focus-metric-tile sair">
+              <span>
+                {mesFoco.fixasPrevistasMes > 0 ? 'Vai sair (dívidas + fixas)' : 'Vai sair'}
+              </span>
               <strong className="negative">
-                - {formatarMoeda(mesFoco.saidasPrevistasMes)}
+                − {formatarMoeda(mesFoco.saidasPrevistasMes)}
               </strong>
+              {mesFoco.saidasPagasMes > 0 && (
+                <small>Já saiu: {formatarMoeda(mesFoco.saidasPagasMes)}</small>
+              )}
             </div>
-            <div>
-              <span>Sobra no mês</span>
+
+            <div className="focus-metric-tile">
+              <span>Balanço do mês</span>
               <strong className={mesFoco.sobraMes >= 0 ? 'positive' : 'negative'}>
-                {mesFoco.sobraMes >= 0 ? '+' : ''}{' '}
-                {formatarMoeda(mesFoco.sobraMes)}
+                {mesFoco.sobraMes >= 0 ? '+' : '−'}{' '}
+                {formatarMoeda(Math.abs(mesFoco.sobraMes))}
               </strong>
             </div>
-            <div>
-              <span>Dívida restante</span>
-              <strong className="negative">
-                {formatarMoeda(mesFoco.dividaRestante)}
-              </strong>
-            </div>
-            <div>
+
+            <div className="focus-metric-tile">
               <span>Saldo acumulado</span>
               <strong
                 className={mesFoco.saldoAcumulado >= 0 ? 'positive' : 'negative'}
               >
                 {formatarMoeda(mesFoco.saldoAcumulado)}
               </strong>
+              {mesFoco.dividaRestante > 0 && (
+                <small>Dívida restante: {formatarMoeda(mesFoco.dividaRestante)}</small>
+              )}
             </div>
           </div>
         </section>
       )}
 
-      {/* Gráfico 1: Evolução do Saldo Acumulado x Dívida Restante (12 meses) */}
+      {/* Gráfico 1: Fluxo mensal com filtros (Já entrou × Previsto entrar × Vai sair) */}
+      <section className="panel chart-panel">
+        <div className="chart-header">
+          <div className="title-with-tip">
+            <h2>Fluxo mensal (12 meses)</h2>
+            <InfoTip
+              alinhamento="left"
+              texto="Veja o dinheiro que já entrou de verdade em cada mês, a previsão do que ainda vai entrar e o que vai sair. Clique nos filtros para isolar ou combinar."
+            />
+          </div>
+
+          <div className="stats-filter-bar" role="group" aria-label="Filtrar séries do fluxo mensal">
+            {!todosFiltrosFluxoAtivos && (
+              <button
+                type="button"
+                className="stats-filter-chip reset"
+                onClick={ativarTodosFiltrosFluxo}
+              >
+                Todos
+              </button>
+            )}
+            {SERIES_FLUXO.map((serie) => {
+              const ativo = filtrosFluxo[serie.id];
+              return (
+                <button
+                  key={serie.id}
+                  type="button"
+                  className={ativo ? `stats-filter-chip active ${serie.id}` : 'stats-filter-chip'}
+                  aria-pressed={ativo}
+                  onClick={() => alternarFiltroFluxo(serie.id)}
+                >
+                  <i
+                    className="legend-dot"
+                    style={{ backgroundColor: serie.cor }}
+                    aria-hidden="true"
+                  />
+                  <span>{serie.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="columns-chart-shell">
+          <div className="columns-y-axis" aria-hidden="true">
+            <span>{formatarMoedaCurta(maxBarra)}</span>
+            <span>{formatarMoedaCurta(maxBarra / 2)}</span>
+            <span>R$ 0</span>
+          </div>
+
+          <div className="columns-chart-scroll">
+            <div className="columns-grid-lines" aria-hidden="true">
+              <span />
+              <span />
+              <span />
+            </div>
+
+            <div className="columns-chart">
+              {analise.meses.map((m, idx) => {
+                const ativo = idx === mesSelecionadoIdx;
+                const larguraBarra =
+                  seriesAtivas.length === 1 ? 22 : seriesAtivas.length === 2 ? 14 : 10;
+
+                // Mostra valor curto acima quando há só 1 filtro ativo (se > 0) ou no mês focado
+                const unicaSerie = seriesAtivas.length === 1 ? seriesAtivas[0] : null;
+                const valorDestaque = unicaSerie ? m[unicaSerie.campo] : 0;
+
+                return (
+                  <button
+                    key={m.iso}
+                    type="button"
+                    className={[
+                      'col-group',
+                      ativo ? 'active' : '',
+                      m.ehMesAtual ? 'is-current' : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' ')}
+                    onMouseEnter={() => setMesSelecionadoIdx(idx)}
+                    onClick={() => setMesSelecionadoIdx(idx)}
+                    aria-pressed={ativo}
+                  >
+                    <div className="col-value-slot">
+                      {unicaSerie && valorDestaque > 0 ? (
+                        <span className="col-top-value">
+                          {formatarMoedaCurta(valorDestaque)}
+                        </span>
+                      ) : (
+                        <span className="col-top-value placeholder" aria-hidden="true">
+                          &nbsp;
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="col-bars">
+                      {seriesAtivas.map((serie) => {
+                        const valor = m[serie.campo] || 0;
+                        const altura =
+                          valor > 0 ? Math.max(5, (valor / maxBarra) * 100) : 0;
+                        return (
+                          <div
+                            key={serie.id}
+                            className={`col-bar ${serie.classeBarra}`}
+                            style={{
+                              height: `${altura}%`,
+                              width: `${larguraBarra}px`,
+                            }}
+                            title={`${m.completo} • ${serie.prefixoTooltip}: ${formatarMoeda(valor)}`}
+                          />
+                        );
+                      })}
+                    </div>
+
+                    <span className="col-label">{m.curto}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+
+        <div className="chart-totals-strip">
+          <span className="chart-totals-caption">Soma nos 12 meses:</span>
+          {filtrosFluxo.jaEntrou && (
+            <span className="chart-total-pill recebido">
+              Já entrou: <strong>{formatarMoeda(analise.totais12Meses.jaEntrou)}</strong>
+            </span>
+          )}
+          {filtrosFluxo.previstoEntrar && (
+            <span className="chart-total-pill previsto">
+              Previsto entrar:{' '}
+              <strong>{formatarMoeda(analise.totais12Meses.previstoEntrar)}</strong>
+            </span>
+          )}
+          {filtrosFluxo.vaiSair && (
+            <span className="chart-total-pill sair">
+              Vai sair: <strong>{formatarMoeda(analise.totais12Meses.vaiSair)}</strong>
+            </span>
+          )}
+        </div>
+      </section>
+
+      {/* Gráfico 2: Evolução do Saldo Acumulado × Dívida Restante (12 meses) */}
       <section className="panel chart-panel">
         <div className="chart-header">
           <div className="title-with-tip">
@@ -420,15 +520,29 @@ export default function EstatisticasView({
             />
           </div>
 
-          <div className="inline-legend">
-            <span>
-              <i className="legend-dot" style={{ backgroundColor: '#22c55e' }} />
-              Saldo acumulado
-            </span>
-            <span>
-              <i className="legend-dot" style={{ backgroundColor: '#ef4444' }} />
-              Dívida restante
-            </span>
+          <div className="stats-filter-bar" role="group" aria-label="Filtrar linhas do gráfico">
+            <button
+              type="button"
+              className={
+                filtrosLinha.saldo ? 'stats-filter-chip active jaEntrou' : 'stats-filter-chip'
+              }
+              aria-pressed={filtrosLinha.saldo}
+              onClick={() => alternarFiltroLinha('saldo')}
+            >
+              <i className="legend-dot" style={{ backgroundColor: '#10b981' }} aria-hidden="true" />
+              <span>Saldo acumulado</span>
+            </button>
+            <button
+              type="button"
+              className={
+                filtrosLinha.divida ? 'stats-filter-chip active vaiSair' : 'stats-filter-chip'
+              }
+              aria-pressed={filtrosLinha.divida}
+              onClick={() => alternarFiltroLinha('divida')}
+            >
+              <i className="legend-dot" style={{ backgroundColor: '#ef4444' }} aria-hidden="true" />
+              <span>Dívida restante</span>
+            </button>
           </div>
         </div>
 
@@ -441,8 +555,8 @@ export default function EstatisticasView({
           >
             <defs>
               <linearGradient id="saldoAreaGrad" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#22c55e" stopOpacity="0.28" />
-                <stop offset="100%" stopColor="#22c55e" stopOpacity="0.02" />
+                <stop offset="0%" stopColor="#10b981" stopOpacity="0.28" />
+                <stop offset="100%" stopColor="#10b981" stopOpacity="0.02" />
               </linearGradient>
               <linearGradient id="dividaAreaGrad" x1="0" y1="0" x2="0" y2="1">
                 <stop offset="0%" stopColor="#ef4444" stopOpacity="0.22" />
@@ -484,30 +598,38 @@ export default function EstatisticasView({
               />
             )}
 
-            {/* Área e linha da Dívida Restante (vermelho caindo) */}
-            <path d={pathAreaDivida} fill="url(#dividaAreaGrad)" />
-            <path
-              d={pathDivida}
-              fill="none"
-              stroke="#ef4444"
-              strokeWidth="2.8"
-              strokeDasharray="6 4"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
+            {/* Área e linha da Dívida Restante */}
+            {filtrosLinha.divida && (
+              <>
+                <path d={pathAreaDivida} fill="url(#dividaAreaGrad)" />
+                <path
+                  d={pathDivida}
+                  fill="none"
+                  stroke="#ef4444"
+                  strokeWidth="2.8"
+                  strokeDasharray="6 4"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </>
+            )}
 
-            {/* Área e linha do Saldo Acumulado (verde subindo) */}
-            <path d={pathAreaSaldo} fill="url(#saldoAreaGrad)" />
-            <path
-              d={pathSaldo}
-              fill="none"
-              stroke="#22c55e"
-              strokeWidth="3"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
+            {/* Área e linha do Saldo Acumulado */}
+            {filtrosLinha.saldo && (
+              <>
+                <path d={pathAreaSaldo} fill="url(#saldoAreaGrad)" />
+                <path
+                  d={pathSaldo}
+                  fill="none"
+                  stroke="#10b981"
+                  strokeWidth="3"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </>
+            )}
 
-            {/* Pontos interativos por mês (Saldo + Dívida) */}
+            {/* Pontos interativos por mês */}
             {pontosLinha.map((p) => {
               const ativo = p.idx === mesSelecionadoIdx;
               return (
@@ -517,7 +639,6 @@ export default function EstatisticasView({
                   onMouseEnter={() => setMesSelecionadoIdx(p.idx)}
                   onClick={() => setMesSelecionadoIdx(p.idx)}
                 >
-                  {/* Área invisível mais larga pra facilitar o hover/clique */}
                   <rect
                     x={p.x - 24}
                     y={padTop}
@@ -525,22 +646,26 @@ export default function EstatisticasView({
                     height={plotH + padBottom}
                     fill="transparent"
                   />
-                  <circle
-                    cx={p.x}
-                    cy={p.yDivida}
-                    r={ativo ? 6 : 3.5}
-                    fill="#ef4444"
-                    stroke="var(--chart-point-stroke)"
-                    strokeWidth="2"
-                  />
-                  <circle
-                    cx={p.x}
-                    cy={p.ySaldo}
-                    r={ativo ? 6.5 : 4}
-                    fill={p.saldoAcumulado >= 0 ? '#16a34a' : '#dc2626'}
-                    stroke="var(--chart-point-stroke)"
-                    strokeWidth="2"
-                  />
+                  {filtrosLinha.divida && (
+                    <circle
+                      cx={p.x}
+                      cy={p.yDivida}
+                      r={ativo ? 6 : 3.5}
+                      fill="#ef4444"
+                      stroke="var(--chart-point-stroke)"
+                      strokeWidth="2"
+                    />
+                  )}
+                  {filtrosLinha.saldo && (
+                    <circle
+                      cx={p.x}
+                      cy={p.ySaldo}
+                      r={ativo ? 6.5 : 4}
+                      fill={p.saldoAcumulado >= 0 ? '#10b981' : '#dc2626'}
+                      stroke="var(--chart-point-stroke)"
+                      strokeWidth="2"
+                    />
+                  )}
                   <text
                     x={p.x}
                     y={svgH - 10}
@@ -556,92 +681,50 @@ export default function EstatisticasView({
         </div>
       </section>
 
-      {/* Gráfico 2: Salário Previsto (Verde) x Dívidas caindo mês a mês (Amarelo) */}
-      <section className="panel chart-panel">
-        <div className="chart-header">
-          <div className="title-with-tip">
-            <h2>Entradas × A pagar (por mês)</h2>
-            <InfoTip
-              alinhamento="left"
-              texto="Comparação mensal entre o valor previsto para entrar e as parcelas/contas a pagar."
-            />
-          </div>
-
-          <div className="inline-legend">
-            <span>
-              <i className="legend-dot" style={{ backgroundColor: '#22c55e' }} />
-              Previsto entrar
-            </span>
-            <span>
-              <i className="legend-dot" style={{ backgroundColor: '#ef4444' }} />
-              Dívidas / A pagar
-            </span>
-          </div>
-        </div>
-
-        <div className="columns-chart">
-          {analise.meses.map((m, idx) => {
-            const hEntrada =
-              m.entradasPrevistasMes > 0
-                ? Math.max(4, (m.entradasPrevistasMes / maxBarra) * 100)
-                : 0;
-            const hSaida =
-              m.saidasPrevistasMes > 0
-                ? Math.max(4, (m.saidasPrevistasMes / maxBarra) * 100)
-                : 0;
-            const ativo = idx === mesSelecionadoIdx;
-
-            return (
-              <button
-                key={m.iso}
-                type="button"
-                className={ativo ? 'col-group active' : 'col-group'}
-                onMouseEnter={() => setMesSelecionadoIdx(idx)}
-                onClick={() => setMesSelecionadoIdx(idx)}
-              >
-                <div className="col-bars">
-                  <div
-                    className="col-bar entrada"
-                    style={{ height: `${hEntrada}%` }}
-                    title={`Entrar: ${formatarMoeda(m.entradasPrevistasMes)}`}
-                  />
-                  <div
-                    className="col-bar divida"
-                    style={{ height: `${hSaida}%` }}
-                    title={`Sair: ${formatarMoeda(m.saidasPrevistasMes)}`}
-                  />
-                </div>
-                <span className="col-label">{m.curto}</span>
-              </button>
-            );
-          })}
-        </div>
-      </section>
-
       {/* Ranking por Categoria */}
       <section className="panel">
-        <div className="panel-header">
+        <div className="panel-header stats-cat-header">
           <div className="title-with-tip">
             <h2>Por categoria</h2>
             <InfoTip
               alinhamento="left"
-              texto="Total acumulado de gastos e dívidas agrupados por categoria."
+              texto="Total de gastos e dívidas agrupados por categoria — veja o acumulado geral ou filtre pelo mês selecionado acima."
             />
           </div>
+
+          <div className="period-segmented small">
+            <button
+              type="button"
+              className={escopoCategorias === 'geral' ? 'seg-btn active' : 'seg-btn'}
+              onClick={() => setEscopoCategorias('geral')}
+            >
+              Tudo
+            </button>
+            <button
+              type="button"
+              className={escopoCategorias === 'mes' ? 'seg-btn active' : 'seg-btn'}
+              onClick={() => setEscopoCategorias('mes')}
+            >
+              {mesFoco?.curto || 'Mês'}
+            </button>
+          </div>
         </div>
-        {analise.categorias.length === 0 ? (
+
+        {categoriasExibidas.length === 0 ? (
           <p className="empty-state">
-            Nenhuma saída ou dívida registrada ainda.
+            {escopoCategorias === 'mes' && mesFoco
+              ? `Nenhuma saída ou dívida registrada em ${mesFoco.completo}.`
+              : 'Nenhuma saída ou dívida registrada ainda.'}
           </p>
         ) : (
           <div className="stats-bars">
             {(() => {
-              const totalCategorias = analise.categorias.reduce(
+              const totalCategorias = categoriasExibidas.reduce(
                 (acc, c) => acc + c.valor,
                 0
               );
-              return analise.categorias.map((cat, idx) => {
-                const pctBarra = Math.max(5, (cat.valor / analise.maxCategoria) * 100);
+              return categoriasExibidas.map((cat, idx) => {
+                const pctBarra = Math.max(5, (cat.valor / maxCategoriaExibida) * 100);
                 const pctTotal =
                   totalCategorias > 0
                     ? Math.round((cat.valor / totalCategorias) * 100)

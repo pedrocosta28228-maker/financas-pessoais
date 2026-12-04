@@ -47,6 +47,7 @@ export default function NovoLancamentoModal({
   aberto,
   itemEditando,
   tipoInicial = 'entrada',
+  dataInicial = '',
   contas = [],
   origensSugeridas = [],
   onFechar,
@@ -92,7 +93,11 @@ export default function NovoLancamentoModal({
       setTitulo('');
       setValor('');
       setCategoria(CATEGORIAS_POR_TIPO[tipoPadrao][0]);
-      setData(hojeIso());
+      setData(
+        dataInicial && /^\d{4}-\d{2}-\d{2}$/.test(dataInicial)
+          ? dataInicial
+          : hojeIso()
+      );
       setStatus(tipoPadrao === 'divida' ? 'pendente' : 'pago');
       setDescontarSaldo(true);
       setContaId('');
@@ -100,7 +105,7 @@ export default function NovoLancamentoModal({
       setParcelas(1);
       setModoValorParcela('parcela');
     }
-  }, [aberto, itemEditando, tipoInicial]);
+  }, [aberto, itemEditando, tipoInicial, dataInicial]);
 
   // Fecha o modal ao apertar ESC
   useEffect(() => {

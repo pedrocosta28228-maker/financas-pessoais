@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import InfoTip from './InfoTip.jsx';
 
 const NOMES_MESES = [
@@ -82,14 +82,27 @@ export default function CalendarioDividas({
   dividasTodas = [],
   mesExterno,
   onAlternarStatus,
+  onAdicionarNoDia,
 }) {
   const ehGeral = modo === 'geral';
   const hoje = hojeIso();
   const mesAtual = mesHojeIso();
+  const popoverId = useId();
+  const popoverRef = useRef(null);
 
   const [mesVisivel, setMesVisivel] = useState(() => mesExterno || mesAtual);
   const [diaSelecionado, setDiaSelecionado] = useState(null);
   const [diaHover, setDiaHover] = useState(null);
+
+  function escolherNovoNoDia(tipo) {
+    if (!diaSelecionado || !onAdicionarNoDia) return;
+    try {
+      popoverRef.current?.hidePopover?.();
+    } catch {
+      // Ignora se o popover já estiver fechado
+    }
+    onAdicionarNoDia(tipo, diaSelecionado);
+  }
 
   // Sincroniza quando o usuário navega pelos meses na barra superior ("Por mês")
   useEffect(() => {
@@ -336,11 +349,9 @@ export default function CalendarioDividas({
                       .filter(Boolean)
                       .join(' ')}
                     onClick={() =>
-                      temItens
-                        ? setDiaSelecionado((atual) =>
-                            atual === cel.iso ? null : cel.iso
-                          )
-                        : setDiaSelecionado(null)
+                      setDiaSelecionado((atual) =>
+                        atual === cel.iso ? null : cel.iso
+                      )
                     }
                   >
                     <span className="cal-day-num">{cel.dia}</span>
@@ -451,7 +462,9 @@ export default function CalendarioDividas({
                   Dívida / A pagar
                 </span>
                 <span>
-                  <i className="cal-legend-dot paid" />
+                  <i className="cal-legend-check" aria-hidden="true">
+                    <CheckSvg />
+                  </i>
                   Quitada
                 </span>
                 <span>
@@ -470,7 +483,9 @@ export default function CalendarioDividas({
                   Parcela pendente
                 </span>
                 <span>
-                  <i className="cal-legend-dot paid" />
+                  <i className="cal-legend-check" aria-hidden="true">
+                    <CheckSvg />
+                  </i>
                   Quitada
                 </span>
                 <span>
@@ -495,13 +510,104 @@ export default function CalendarioDividas({
                     {formatarDiaMes(diaSelecionado)}/{ano}
                   </strong>
                 </div>
-                <button
-                  type="button"
-                  className="btn-link"
-                  onClick={() => setDiaSelecionado(null)}
-                >
-                  Ver mês todo
-                </button>
+                <div className="cal-side-header-actions">
+                  {onAdicionarNoDia &&
+                    (ehGeral ? (
+                      <>
+                        <button
+                          type="button"
+                          className="btn-cal-add"
+                          popoverTarget={popoverId}
+                          title={`Novo lançamento em ${formatarDiaMes(diaSelecionado)}`}
+                        >
+                          <svg
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2.5"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            aria-hidden="true"
+                          >
+                            <path d="M12 5v14" />
+                            <path d="M5 12h14" />
+                          </svg>
+                          <span>Novo</span>
+                        </button>
+                        <div
+                          id={popoverId}
+                          ref={popoverRef}
+                          popover="auto"
+                          className="cal-quick-popover"
+                        >
+                          <span className="cal-quick-popover-title">
+                            Adicionar em {formatarDiaMes(diaSelecionado)}
+                          </span>
+                          <button
+                            type="button"
+                            className="cal-quick-option entrada"
+                            onClick={() => escolherNovoNoDia('entrada')}
+                          >
+                            <span className="cal-quick-icon" aria-hidden="true">+</span>
+                            <span className="cal-quick-text">
+                              <strong>Entrada</strong>
+                              <small>Adicionar valor recebido ou previsto</small>
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            className="cal-quick-option saida"
+                            onClick={() => escolherNovoNoDia('saida')}
+                          >
+                            <span className="cal-quick-icon" aria-hidden="true">−</span>
+                            <span className="cal-quick-text">
+                              <strong>Saída</strong>
+                              <small>Registrar gasto ou pagamento</small>
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            className="cal-quick-option divida"
+                            onClick={() => escolherNovoNoDia('divida')}
+                          >
+                            <span className="cal-quick-icon" aria-hidden="true">!</span>
+                            <span className="cal-quick-text">
+                              <strong>Dívida / A pagar</strong>
+                              <small>Lançar conta ou parcela futura</small>
+                            </span>
+                          </button>
+                        </div>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        className="btn-cal-add"
+                        onClick={() => escolherNovoNoDia('divida')}
+                        title={`Nova dívida com vencimento em ${formatarDiaMes(diaSelecionado)}`}
+                      >
+                        <svg
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2.5"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M12 5v14" />
+                          <path d="M5 12h14" />
+                        </svg>
+                        <span>Nova dívida</span>
+                      </button>
+                    ))}
+                  <button
+                    type="button"
+                    className="btn-link"
+                    onClick={() => setDiaSelecionado(null)}
+                  >
+                    Ver mês todo
+                  </button>
+                </div>
               </>
             ) : ehGeral ? (
               <>
@@ -546,6 +652,51 @@ export default function CalendarioDividas({
           {(() => {
             const listaExibir = diaSelecionado ? itensDiaSelecionado : listaMes;
             if (listaExibir.length === 0) {
+              if (diaSelecionado) {
+                return (
+                  <div className="cal-side-empty day-empty">
+                    <p>
+                      {ehGeral
+                        ? `Nenhuma movimentação registrada em ${formatarDiaMes(diaSelecionado)}.`
+                        : `Nenhuma parcela prevista para ${formatarDiaMes(diaSelecionado)}.`}
+                    </p>
+                    {onAdicionarNoDia &&
+                      (ehGeral ? (
+                        <div className="cal-empty-quick-actions">
+                          <button
+                            type="button"
+                            className="cal-empty-pill entrada"
+                            onClick={() => escolherNovoNoDia('entrada')}
+                          >
+                            + Entrada
+                          </button>
+                          <button
+                            type="button"
+                            className="cal-empty-pill saida"
+                            onClick={() => escolherNovoNoDia('saida')}
+                          >
+                            − Saída
+                          </button>
+                          <button
+                            type="button"
+                            className="cal-empty-pill divida"
+                            onClick={() => escolherNovoNoDia('divida')}
+                          >
+                            ! Dívida
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          className="btn-small-primary"
+                          onClick={() => escolherNovoNoDia('divida')}
+                        >
+                          + Adicionar dívida neste dia
+                        </button>
+                      ))}
+                  </div>
+                );
+              }
               return (
                 <div className="cal-side-empty">
                   {ehGeral
