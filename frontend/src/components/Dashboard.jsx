@@ -326,6 +326,18 @@ export default function Dashboard({
   const infoSecao = TITULOS_SECAO[secaoAtiva];
   const salarioExibido = calcularSalarioExibido(mes, salarioConfig, proximoSalario);
 
+  // Carteira padrão automática: lembra a última usada, senão a do salário fixo, senão a 1ª cadastrada
+  const contaPadraoId = (() => {
+    if (contas.length === 0) return null;
+    const idsValidos = new Set(contas.map((c) => Number(c.id)));
+    const ultimaSalva = Number(localStorage.getItem('financeiro_ultima_conta_id') || '0');
+    if (ultimaSalva && idsValidos.has(ultimaSalva)) return ultimaSalva;
+    if (salarioConfig?.contaId && idsValidos.has(Number(salarioConfig.contaId))) {
+      return Number(salarioConfig.contaId);
+    }
+    return Number(contas[0].id);
+  })();
+
   // Subconjuntos por seção
   const listaEntradas = lancamentos.filter((i) => i.tipo === 'entrada');
   const listaDividas = lancamentos.filter((i) => i.tipo === 'divida');
@@ -852,6 +864,8 @@ export default function Dashboard({
                 <ContasSection
                   contas={contas}
                   saldoSemConta={saldoSemConta}
+                  lancamentosTodos={lancamentosTodos}
+                  contaPadraoId={contaPadraoId}
                   onAtualizar={() => carregarDados(mes)}
                 />
               )}
@@ -1134,6 +1148,7 @@ export default function Dashboard({
               <DespesasFixasSection
                 despesasFixas={despesasFixas}
                 contas={contas}
+                contaPadraoId={contaPadraoId}
                 lancamentosTodos={lancamentosTodos}
                 mesSelecionado={mes}
                 onAtualizar={() => carregarDados(mes)}
@@ -1244,6 +1259,7 @@ export default function Dashboard({
         tipoInicial={tipoNovoPadrao}
         tipoFixo={tipoNovoFixo}
         dataInicial={dataNovaPadrao}
+        contaPadraoId={contaPadraoId}
         contas={contas}
         origensSugeridas={origensSugeridas}
         onFechar={fecharModal}
@@ -1260,6 +1276,7 @@ export default function Dashboard({
       <ConfirmarPagamentoModal
         item={itemPagando}
         saldoAtual={resumo.saldoReal}
+        contaPadraoId={contaPadraoId}
         contas={contas}
         onFechar={() => setItemPagando(null)}
         onConfirmado={() => carregarDados(mes)}

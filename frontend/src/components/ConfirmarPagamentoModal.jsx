@@ -22,6 +22,7 @@ function formatarData(dataIso) {
 export default function ConfirmarPagamentoModal({
   item,
   saldoAtual,
+  contaPadraoId = null,
   contas = [],
   onFechar,
   onConfirmado,
@@ -35,10 +36,11 @@ export default function ConfirmarPagamentoModal({
   useEffect(() => {
     if (!item) return;
     setDescontarSaldo(true);
-    setContaId(item.conta_id ? String(item.conta_id) : '');
+    const padrao = item.conta_id || contaPadraoId || '';
+    setContaId(padrao ? String(padrao) : '');
     setValorPago(String(item.valor));
     setErro('');
-  }, [item]);
+  }, [item, contaPadraoId]);
 
   useEffect(() => {
     if (!item) return;
@@ -70,6 +72,9 @@ export default function ConfirmarPagamentoModal({
         valor: valorNum,
         contaId: descontarSaldo && contaId ? Number(contaId) : null,
       });
+      if (descontarSaldo && contaId) {
+        localStorage.setItem('financeiro_ultima_conta_id', String(contaId));
+      }
       await onConfirmado();
       onFechar();
     } catch (err) {

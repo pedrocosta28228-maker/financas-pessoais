@@ -48,7 +48,7 @@ financeiro/
    npm --prefix backend install
    npm --prefix frontend install
    ```
-3. Rode os testes automatizados (39 testes):
+3. Rode os testes automatizados (41 testes):
    ```bash
    npm test
    ```
@@ -76,7 +76,7 @@ financeiro/
 - [x] Blindagem de produção (`helmet`, `express-rate-limit` por IP e usuário, CORS restrito, Fail-Fast em `JWT_SECRET`, `HS256` explícito, revogação de sessão via `token_version`, limite de 5 tentativas no reset de senha, validação estrita de `:id`, `sourcemap: false`, defesa anti-prompt-injection e escape XSS em e-mails)
 - [x] Adapter de banco duplo: **SQLite local** e **PostgreSQL na nuvem (Neon.tech)** via `DATABASE_URL`
 - [x] Deploy online gratuito no **Render.com** (`render.yaml`) + suporte a **PWA**
-- [x] Testes automatizados do backend com `node --test` (39/39 passando)
+- [x] Testes automatizados do backend com `node --test` (41/41 passando)
 
 ## Próximos Passos (Futuro — v3)
 - [ ] **Evolução do Assistente de IA:** janela centralizada, formatação rica (Markdown) nas respostas e entrada por voz (microfone)

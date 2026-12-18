@@ -76,6 +76,7 @@ export function encontrarLancamentoDespesaNoMes(despesa, mesIso, lancamentosTodo
 export default function DespesasFixasSection({
   despesasFixas,
   contas,
+  contaPadraoId = null,
   lancamentosTodos,
   mesSelecionado,
   onAtualizar,
@@ -134,7 +135,7 @@ export default function DespesasFixasSection({
     setValor('');
     setDiaVencimento('10');
     setCategoria('Moradia');
-    setContaId('');
+    setContaId(contaPadraoId ? String(contaPadraoId) : '');
     setErroForm('');
     setModalFormAberto(true);
   }
@@ -184,7 +185,8 @@ export default function DespesasFixasSection({
     setValorLanc(String(despesa.valor));
     setDataLanc(montarDataNoMesIso(mesReferencia, despesa.dia_vencimento));
     setStatusLanc('pago');
-    setContaIdLanc(despesa.conta_id ? String(despesa.conta_id) : '');
+    const contaDefault = despesa.conta_id || contaPadraoId || '';
+    setContaIdLanc(contaDefault ? String(contaDefault) : '');
     setErroLanc('');
   }
 

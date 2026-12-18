@@ -23,7 +23,13 @@ function formatarMoeda(valor) {
  * Permite criar carteiras (ex.: RecargaPay, Cofrinho, Uso diário) com etiqueta livre
  * e transferir dinheiro entre elas sem alterar o Saldo Total.
  */
-export default function ContasSection({ contas, saldoSemConta, onAtualizar }) {
+export default function ContasSection({
+  contas,
+  saldoSemConta,
+  lancamentosTodos = [],
+  contaPadraoId = null,
+  onAtualizar,
+}) {
   // Modal criar/editar carteira
   const [modalContaAberto, setModalContaAberto] = useState(false);
   const [contaEditando, setContaEditando] = useState(null);
@@ -47,12 +53,26 @@ export default function ContasSection({ contas, saldoSemConta, onAtualizar }) {
   const [excluindoConta, setExcluindoConta] = useState(false);
   const [erroExclusao, setErroExclusao] = useState('');
 
+  // Modal associar lançamentos sem carteira vinculada
+  const [modalVincularAberto, setModalVincularAberto] = useState(false);
+  const [contaDestinoVincular, setContaDestinoVincular] = useState('');
+  const [vinculando, setVinculando] = useState(false);
+  const [erroVincular, setErroVincular] = useState('');
+
+  const lancamentosSemConta = lancamentosTodos.filter(
+    (item) =>
+      !item.conta_id &&
+      item.status === 'pago' &&
+      (item.tipo === 'entrada' || item.descontar_saldo !== 0)
+  );
+
   useEffect(() => {
     function onKeyDown(e) {
       if (e.key !== 'Escape') return;
       if (modalContaAberto && !salvandoConta) setModalContaAberto(false);
       if (modalTransfAberto && !salvandoTransf) setModalTransfAberto(false);
       if (contaExcluindo && !excluindoConta) setContaExcluindo(null);
+      if (modalVincularAberto && !vinculando) setModalVincularAberto(false);
     }
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
@@ -63,7 +83,49 @@ export default function ContasSection({ contas, saldoSemConta, onAtualizar }) {
     salvandoTransf,
     contaExcluindo,
     excluindoConta,
+    modalVincularAberto,
+    vinculando,
   ]);
+
+  function abrirModalVincular() {
+    const padrao = contaPadraoId || contas[0]?.id || '';
+    setContaDestinoVincular(padrao ? String(padrao) : '');
+    setErroVincular('');
+    setModalVincularAberto(true);
+  }
+
+  async function vincularItensACarteira(itens) {
+    const contaIdNum = Number(contaDestinoVincular);
+    if (!contaIdNum || itens.length === 0) return;
+
+    setErroVincular('');
+    setVinculando(true);
+    try {
+      for (const item of itens) {
+        await api.atualizarLancamento(item.id, {
+          titulo: item.titulo,
+          valor: item.valor,
+          tipo: item.tipo,
+          categoria: item.categoria,
+          data: item.data,
+          status: item.status,
+          observacao: item.observacao || '',
+          descontarSaldo: item.descontar_saldo !== 0,
+          origemDivida: item.origem_divida || '',
+          contaId: contaIdNum,
+        });
+      }
+      localStorage.setItem('financeiro_ultima_conta_id', String(contaIdNum));
+      await onAtualizar();
+      if (itens.length >= lancamentosSemConta.length) {
+        setModalVincularAberto(false);
+      }
+    } catch (err) {
+      setErroVincular(err.message);
+    } finally {
+      setVinculando(false);
+    }
+  }
 
   function abrirNovaConta() {
     setContaEditando(null);
@@ -239,11 +301,24 @@ export default function ContasSection({ contas, saldoSemConta, onAtualizar }) {
         </div>
       )}
 
-      {contas.length > 0 && Math.abs(saldoSemConta) > 0.009 && (
+      {contas.length > 0 && (Math.abs(saldoSemConta) > 0.009 || lancamentosSemConta.length > 0) && (
         <div className="unassigned-note">
           <span>
-            <strong>{formatarMoeda(saldoSemConta)}</strong> sem carteira vinculada — edite a entrada abaixo para associar.
+            <strong>{formatarMoeda(saldoSemConta)}</strong> sem carteira vinculada
+            {lancamentosSemConta.length > 0
+              ? ` (${lancamentosSemConta.length} ${lancamentosSemConta.length === 1 ? 'lançamento' : 'lançamentos'})`
+              : ''}{' '}
+            — associe para refletir no saldo da carteira.
           </span>
+          {lancamentosSemConta.length > 0 && (
+            <button
+              type="button"
+              className="btn-small-primary"
+              onClick={abrirModalVincular}
+            >
+              Associar à carteira
+            </button>
+          )}
         </div>
       )}
 
@@ -453,6 +528,112 @@ export default function ContasSection({ contas, saldoSemConta, onAtualizar }) {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Associar Lançamentos sem Carteira */}
+      {modalVincularAberto && (
+        <div
+          className="modal-backdrop"
+          onClick={() => !vinculando && setModalVincularAberto(false)}
+        >
+          <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <div>
+                <h2>Associar lançamentos à carteira</h2>
+                <p className="modal-subtitle">
+                  Estes lançamentos foram registrados sem carteira vinculada e por isso não apareceram no saldo acima.
+                </p>
+              </div>
+              <button
+                type="button"
+                className="modal-close"
+                onClick={() => setModalVincularAberto(false)}
+                disabled={vinculando}
+              >
+                ×
+              </button>
+            </div>
+
+            <div className="entry-form">
+              <label className="field">
+                <span>Carteira para associar</span>
+                <select
+                  value={contaDestinoVincular}
+                  onChange={(e) => setContaDestinoVincular(e.target.value)}
+                >
+                  {contas.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.nome} ({formatarMoeda(c.saldo)})
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              {lancamentosSemConta.length === 0 ? (
+                <p className="empty-state">Todos os lançamentos já estão vinculados!</p>
+              ) : (
+                <ul className="unassigned-list">
+                  {lancamentosSemConta.map((item) => {
+                    const ehEntrada = item.tipo === 'entrada';
+                    const [, m, d] = (item.data || '').split('-');
+                    return (
+                      <li key={item.id} className="unassigned-item">
+                        <div className="unassigned-item-info">
+                          <strong>{item.titulo}</strong>
+                          <span>
+                            {d && m ? `${d}/${m}` : item.data} •{' '}
+                            {ehEntrada ? 'Entrada' : item.tipo === 'divida' ? 'Dívida' : 'Saída'}
+                          </span>
+                        </div>
+                        <div className="unassigned-item-right">
+                          <strong className={ehEntrada ? 'positive' : 'negative'}>
+                            {ehEntrada ? '+ ' : '− '}
+                            {formatarMoeda(item.valor)}
+                          </strong>
+                          <button
+                            type="button"
+                            className="btn-small"
+                            disabled={vinculando}
+                            onClick={() => vincularItensACarteira([item])}
+                          >
+                            Associar
+                          </button>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+
+              {erroVincular && <div className="alert-error">{erroVincular}</div>}
+
+              <div className="modal-actions">
+                <button
+                  type="button"
+                  className="btn-outline"
+                  onClick={() => setModalVincularAberto(false)}
+                  disabled={vinculando}
+                >
+                  Fechar
+                </button>
+                {lancamentosSemConta.length > 0 && (
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    disabled={vinculando}
+                    onClick={() => vincularItensACarteira(lancamentosSemConta)}
+                  >
+                    {vinculando
+                      ? 'Associando...'
+                      : lancamentosSemConta.length === 1
+                        ? 'Associar lançamento'
+                        : `Associar todos (${lancamentosSemConta.length})`}
+                  </button>
+                )}
+              </div>
+            </div>
           </div>
         </div>
       )}

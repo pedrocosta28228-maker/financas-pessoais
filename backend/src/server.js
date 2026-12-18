@@ -1065,9 +1065,15 @@ app.get(
       req.usuario.id
     );
 
+    const contasNormalizadas = contas.map((c) => ({
+      ...c,
+      saldo_ajuste: Math.round((Number(c.saldo_ajuste) || 0) * 100) / 100,
+      saldo: Math.round((Number(c.saldo) || 0) * 100) / 100,
+    }));
+
     return res.json({
-      contas,
-      saldoSemConta: Number(semContaRow?.total || 0),
+      contas: contasNormalizadas,
+      saldoSemConta: Math.round((Number(semContaRow?.total) || 0) * 100) / 100,
     });
   })
 );

@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import InfoTip from './InfoTip.jsx';
+import { ordenarItensCalendario } from '../utils/calendario.js';
 
 const NOMES_MESES = [
   'Janeiro',
@@ -145,17 +146,21 @@ export default function CalendarioDividas({
       }
     }
 
-    doMes.sort((a, b) => a.data.localeCompare(b.data) || a.id - b.id);
+    const ordenados = ordenarItensCalendario(doMes, {
+      ehGeral,
+      mesVisivel,
+      hoje,
+    });
 
     return {
       porDia: mapa,
-      listaMes: doMes,
+      listaMes: ordenados,
       totalPendenteMes: pendente,
       totalPagoMes: pago,
       totalEntradasMes: entradas,
       totalSaidasMes: saidas,
     };
-  }, [dividasTodas, mesVisivel]);
+  }, [dividasTodas, mesVisivel, ehGeral, hoje]);
 
   // Monta as células da grade mensal
   const celulas = useMemo(() => {

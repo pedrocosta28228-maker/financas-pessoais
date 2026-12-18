@@ -49,6 +49,7 @@ export default function NovoLancamentoModal({
   tipoInicial = 'entrada',
   tipoFixo = false,
   dataInicial = '',
+  contaPadraoId = null,
   contas = [],
   origensSugeridas = [],
   onFechar,
@@ -102,12 +103,14 @@ export default function NovoLancamentoModal({
       );
       setStatus(tipoPadrao === 'divida' ? 'pendente' : 'pago');
       setDescontarSaldo(true);
-      setContaId('');
+      setContaId(
+        tipoPadrao !== 'divida' && contaPadraoId ? String(contaPadraoId) : ''
+      );
       setOrigemDivida('');
       setParcelas(1);
       setModoValorParcela('parcela');
     }
-  }, [aberto, itemEditando, tipoInicial, dataInicial]);
+  }, [aberto, itemEditando, tipoInicial, dataInicial, contaPadraoId]);
 
   // Fecha o modal ao apertar ESC
   useEffect(() => {
@@ -130,9 +133,13 @@ export default function NovoLancamentoModal({
     if (!modoEdicao) {
       if (novoTipo === 'divida') {
         setStatus('pendente');
+        setContaId('');
       } else {
         setStatus('pago');
         setParcelas(1);
+        if (!contaId && contaPadraoId) {
+          setContaId(String(contaPadraoId));
+        }
       }
     }
   }
@@ -173,6 +180,10 @@ export default function NovoLancamentoModal({
           contaId: contaId ? Number(contaId) : null,
           origemDivida: tipo === 'divida' ? origemDivida : '',
         });
+      }
+
+      if (contaId) {
+        localStorage.setItem('financeiro_ultima_conta_id', String(contaId));
       }
 
       await onSalvo(data, { tipo, ehNovo: !modoEdicao });
