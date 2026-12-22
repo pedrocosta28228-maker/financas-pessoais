@@ -53,7 +53,7 @@ const TITULOS_SECAO = {
   },
   estatisticas: {
     titulo: 'Estatísticas e Projeção',
-    subtitulo: 'Evolução do saldo nos próximos 12 meses, queda das dívidas e previsão de quitação',
+    subtitulo: 'Projeção dos próximos 12 meses, quitação de dívidas e análise detalhada de gastos dia a dia por mês',
   },
   metas: {
     titulo: 'Metas',

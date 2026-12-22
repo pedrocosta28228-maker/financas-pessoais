@@ -1,6 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import InfoTip from './InfoTip.jsx';
-import { calcularAnaliseEstatisticas } from '../utils/estatisticas.js';
+import EstatisticasMensaisPanel from './EstatisticasMensaisPanel.jsx';
+import {
+  calcularAnaliseEstatisticas,
+  formatarMesIsoLabel,
+  moverMesIso,
+} from '../utils/estatisticas.js';
 
 // Paleta editorial sóbria e harmônica (sem arco-íris saturado) para modo claro e escuro
 const PALETA_EDITORIAL = [
@@ -72,6 +77,9 @@ export default function EstatisticasView({
   despesasFixas = [],
   onConfigurarSalario,
 }) {
+  const [visao, setVisao] = useState('projecao'); // 'projecao' | 'mensal'
+  const tabProjecaoRef = useRef(null);
+  const tabMensalRef = useRef(null);
   const [modoGrafico, setModoGrafico] = useState('curva'); // 'curva' | 'barras'
   const [horizonte, setHorizonte] = useState(12); // 6 | 12
   const [mesHoverIdx, setMesHoverIdx] = useState(null);
@@ -98,6 +106,26 @@ export default function EstatisticasView({
       }),
     [lancamentosTodos, resumoGeral, salarioConfig, despesasFixas]
   );
+
+  const [mesMensal, setMesMensal] = useState(() => analise.mesAtualStr);
+  const labelMesMensal = formatarMesIsoLabel(mesMensal);
+
+  function aoPressionarTeclaTab(e) {
+    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+      e.preventDefault();
+      const proxima = visao === 'projecao' ? 'mensal' : 'projecao';
+      setVisao(proxima);
+      (proxima === 'projecao' ? tabProjecaoRef : tabMensalRef).current?.focus();
+    } else if (e.key === 'Home') {
+      e.preventDefault();
+      setVisao('projecao');
+      tabProjecaoRef.current?.focus();
+    } else if (e.key === 'End') {
+      e.preventDefault();
+      setVisao('mensal');
+      tabMensalRef.current?.focus();
+    }
+  }
 
   const mesesVisiveis = analise.meses.slice(0, horizonte);
   const mesAtualDados = analise.meses[0];
@@ -241,7 +269,85 @@ export default function EstatisticasView({
 
   return (
     <div className="stats-view">
-      {/* CAMADA 1: 3 Cards Essenciais */}
+      {/* Barra superior de modo: Projeção (12 meses) | Estatísticas do mês */}
+      <section className="period-bar stats-mode-bar">
+        <div
+          className="period-segmented stats-tablist"
+          role="tablist"
+          aria-label="Modo de visualização das estatísticas"
+          onKeyDown={aoPressionarTeclaTab}
+        >
+          <button
+            ref={tabProjecaoRef}
+            id="tab-est-projecao"
+            type="button"
+            role="tab"
+            aria-selected={visao === 'projecao'}
+            tabIndex={visao === 'projecao' ? 0 : -1}
+            className={visao === 'projecao' ? 'seg-btn active stats-tab' : 'seg-btn stats-tab'}
+            onClick={() => setVisao('projecao')}
+          >
+            Projeção (12 meses)
+          </button>
+          <button
+            ref={tabMensalRef}
+            id="tab-est-mensal"
+            type="button"
+            role="tab"
+            aria-selected={visao === 'mensal'}
+            tabIndex={visao === 'mensal' ? 0 : -1}
+            className={visao === 'mensal' ? 'seg-btn active stats-tab' : 'seg-btn stats-tab'}
+            onClick={() => setVisao('mensal')}
+          >
+            Estatísticas do mês
+          </button>
+        </div>
+
+        {visao === 'mensal' && (
+          <div className="month-nav">
+            <button
+              type="button"
+              className="month-arrow"
+              onClick={() => setMesMensal((atual) => moverMesIso(atual, -1))}
+              title="Mês anterior"
+              aria-label="Mês anterior"
+            >
+              ‹
+            </button>
+            <span className="month-label">{labelMesMensal.completo}</span>
+            <button
+              type="button"
+              className="month-arrow"
+              onClick={() => setMesMensal((atual) => moverMesIso(atual, 1))}
+              title="Próximo mês"
+              aria-label="Próximo mês"
+            >
+              ›
+            </button>
+            {mesMensal !== analise.mesAtualStr && (
+              <button
+                type="button"
+                className="btn-small"
+                onClick={() => setMesMensal(analise.mesAtualStr)}
+              >
+                Mês atual
+              </button>
+            )}
+          </div>
+        )}
+      </section>
+
+      {visao === 'mensal' ? (
+        <div role="tabpanel" aria-labelledby="tab-est-mensal">
+          <EstatisticasMensaisPanel
+            key={mesMensal}
+            lancamentosTodos={lancamentosTodos}
+            mesIso={mesMensal}
+          />
+        </div>
+      ) : (
+        <div role="tabpanel" aria-labelledby="tab-est-projecao" className="stats-view">
+          {/* CAMADA 1: 3 Cards Essenciais */}
       <section className="summary-grid stats-kpi-grid">
         <div className="card stats-kpi-card">
           <div className="card-label-row">
@@ -1024,6 +1130,8 @@ export default function EstatisticasView({
           )}
         </section>
       </div>
+        </div>
+      )}
     </div>
   );
 }

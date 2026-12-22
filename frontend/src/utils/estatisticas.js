@@ -28,6 +28,41 @@ export const NOMES_MESES_COMPLETOS = [
   'Dezembro',
 ];
 
+const DIAS_SEMANA_CURTOS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+const DIAS_SEMANA_COMPLETOS = [
+  'Domingo',
+  'Segunda-feira',
+  'Terça-feira',
+  'Quarta-feira',
+  'Quinta-feira',
+  'Sexta-feira',
+  'Sábado',
+];
+
+function arredondar2(valor) {
+  return Math.round((Number(valor) || 0) * 100) / 100;
+}
+
+export function moverMesIso(mesIso, delta) {
+  const [ano, mes] = String(mesIso || '').split('-').map(Number);
+  if (!Number.isFinite(ano) || !Number.isFinite(mes)) return '';
+  const total = ano * 12 + (mes - 1) + delta;
+  const novoAno = Math.floor(total / 12);
+  const novoMes = (total % 12) + 1;
+  return `${novoAno}-${String(novoMes).padStart(2, '0')}`;
+}
+
+export function formatarMesIsoLabel(mesIso) {
+  const [ano, mes] = String(mesIso || '').split('-').map(Number);
+  if (!Number.isFinite(ano) || !Number.isFinite(mes) || mes < 1 || mes > 12) {
+    return { curto: '', completo: '' };
+  }
+  return {
+    curto: `${NOMES_MESES_CURTOS[mes - 1]}/${String(ano).slice(2)}`,
+    completo: `${NOMES_MESES_COMPLETOS[mes - 1]} de ${ano}`,
+  };
+}
+
 function somarMesIso(anoBase, mesBase1a12, delta) {
   const total = anoBase * 12 + (mesBase1a12 - 1) + delta;
   const ano = Math.floor(total / 12);
@@ -296,5 +331,286 @@ export function calcularAnaliseEstatisticas({
     categorias,
     categoriasPorMes,
     maxCategoria: Math.max(...categorias.map((c) => c.valor), 1),
+  };
+}
+
+/**
+ * Calcula estatísticas detalhadas de um único mês (gastos dia a dia, entradas,
+ * maior setor, média diária, dia de pico, dias sem gastar e comparativo com o mês anterior).
+ */
+export function calcularEstatisticasMes({
+  lancamentosTodos = [],
+  mesIso = '',
+  categoriaFiltro = null,
+  dataReferencia = new Date(),
+} = {}) {
+  const anoHoje = dataReferencia.getFullYear();
+  const mesHoje = dataReferencia.getMonth() + 1;
+  const diaHoje = dataReferencia.getDate();
+  const mesAtualStr = `${anoHoje}-${String(mesHoje).padStart(2, '0')}`;
+  const hojeIso = `${mesAtualStr}-${String(diaHoje).padStart(2, '0')}`;
+
+  const mesAlvoValido = /^\d{4}-\d{2}$/.test(String(mesIso || ''))
+    ? String(mesIso)
+    : mesAtualStr;
+  const [ano, mesNum] = mesAlvoValido.split('-').map(Number);
+  const qtdDias = new Date(ano, mesNum, 0).getDate();
+  const mesAnteriorIso = moverMesIso(mesAlvoValido, -1);
+  const labelMes = formatarMesIsoLabel(mesAlvoValido);
+  const labelAnterior = formatarMesIsoLabel(mesAnteriorIso);
+
+  const dias = [];
+  const mapaDias = {};
+
+  for (let d = 1; d <= qtdDias; d++) {
+    const diaStr = String(d).padStart(2, '0');
+    const mesStr = String(mesNum).padStart(2, '0');
+    const iso = `${ano}-${mesStr}-${diaStr}`;
+    const diaSemanaIdx = new Date(ano, mesNum - 1, d).getDay();
+
+    const objDia = {
+      iso,
+      dia: d,
+      diaFormatado: diaStr,
+      diaMes: `${diaStr}/${mesStr}`,
+      diaSemanaCurto: DIAS_SEMANA_CURTOS[diaSemanaIdx],
+      diaSemanaCompleto: DIAS_SEMANA_COMPLETOS[diaSemanaIdx],
+      ehHoje: iso === hojeIso,
+      ehFuturo: iso > hojeIso,
+      gastoTotal: 0,
+      gastoPago: 0,
+      gastoPendente: 0,
+      gastoGrafico: 0,
+      entradasTotal: 0,
+      entradasRecebidas: 0,
+      entradasPendentes: 0,
+      itens: [],
+      itensGrafico: [],
+    };
+    dias.push(objDia);
+    mapaDias[iso] = objDia;
+  }
+
+  let totalGasto = 0;
+  let totalGastoPago = 0;
+  let totalGastoPendente = 0;
+  let totalSaidas = 0;
+  let totalDividas = 0;
+  let qtdGastos = 0;
+  let totalGastoGrafico = 0;
+
+  let totalEntradas = 0;
+  let totalEntradasRecebidas = 0;
+  let totalEntradasPendentes = 0;
+  let qtdEntradas = 0;
+
+  let totalGastoMesAnterior = 0;
+  let maiorLancamento = null;
+  let temGastoFuturoNoMes = false;
+
+  const mapaCategorias = {};
+
+  for (const item of lancamentosTodos) {
+    if (!item?.data) continue;
+    const mesItem = item.data.slice(0, 7);
+    const val = Number(item.valor) || 0;
+    const ehGasto = item.tipo === 'saida' || item.tipo === 'divida';
+
+    if (mesItem === mesAnteriorIso && ehGasto) {
+      totalGastoMesAnterior += val;
+      continue;
+    }
+
+    if (mesItem !== mesAlvoValido) continue;
+
+    const bucket = mapaDias[item.data];
+    if (!bucket) continue;
+
+    if (item.tipo === 'entrada') {
+      totalEntradas += val;
+      qtdEntradas += 1;
+      bucket.entradasTotal += val;
+      if (item.status === 'pago') {
+        totalEntradasRecebidas += val;
+        bucket.entradasRecebidas += val;
+      } else {
+        totalEntradasPendentes += val;
+        bucket.entradasPendentes += val;
+      }
+      bucket.itens.push(item);
+      if (!categoriaFiltro) {
+        bucket.itensGrafico.push(item);
+      }
+    } else if (ehGasto) {
+      const cat = item.categoria || 'Geral';
+      totalGasto += val;
+      qtdGastos += 1;
+      bucket.gastoTotal += val;
+
+      if (item.data > hojeIso) {
+        temGastoFuturoNoMes = true;
+      }
+
+      if (item.status === 'pago') {
+        totalGastoPago += val;
+        bucket.gastoPago += val;
+      } else {
+        totalGastoPendente += val;
+        bucket.gastoPendente += val;
+      }
+
+      if (item.tipo === 'divida') {
+        totalDividas += val;
+      } else {
+        totalSaidas += val;
+      }
+
+      if (!mapaCategorias[cat]) {
+        mapaCategorias[cat] = { categoria: cat, valor: 0, quantidade: 0 };
+      }
+      mapaCategorias[cat].valor += val;
+      mapaCategorias[cat].quantidade += 1;
+
+      if (!maiorLancamento || val > (Number(maiorLancamento.valor) || 0)) {
+        maiorLancamento = item;
+      }
+
+      bucket.itens.push(item);
+
+      if (!categoriaFiltro || cat === categoriaFiltro) {
+        totalGastoGrafico += val;
+        bucket.gastoGrafico += val;
+        bucket.itensGrafico.push(item);
+      }
+    }
+  }
+
+  let maxGastoDia = 0;
+  let diaPico = null;
+  let maxGastoDiaGrafico = 0;
+  let diaPicoGrafico = null;
+  let diasComGasto = 0;
+  let diasSemGasto = 0;
+  const diasAvaliadosSemGasto =
+    mesAlvoValido === mesAtualStr ? Math.min(diaHoje, qtdDias) : qtdDias;
+
+  const ordenarItensDia = (lista) =>
+    [...lista].sort((a, b) => {
+      const diffVal = (Number(b.valor) || 0) - (Number(a.valor) || 0);
+      if (diffVal !== 0) return diffVal;
+      return (Number(b.id) || 0) - (Number(a.id) || 0);
+    });
+
+  for (const d of dias) {
+    d.gastoTotal = arredondar2(d.gastoTotal);
+    d.gastoPago = arredondar2(d.gastoPago);
+    d.gastoPendente = arredondar2(d.gastoPendente);
+    d.gastoGrafico = arredondar2(d.gastoGrafico);
+    d.entradasTotal = arredondar2(d.entradasTotal);
+    d.entradasRecebidas = arredondar2(d.entradasRecebidas);
+    d.entradasPendentes = arredondar2(d.entradasPendentes);
+    d.itens = ordenarItensDia(d.itens);
+    d.itensGrafico = ordenarItensDia(d.itensGrafico);
+
+    if (d.gastoTotal > 0) {
+      diasComGasto += 1;
+      if (d.gastoTotal > maxGastoDia) {
+        maxGastoDia = d.gastoTotal;
+        diaPico = d;
+      }
+    }
+
+    if (d.gastoGrafico > 0 && d.gastoGrafico > maxGastoDiaGrafico) {
+      maxGastoDiaGrafico = d.gastoGrafico;
+      diaPicoGrafico = d;
+    }
+
+    if (d.dia <= diasAvaliadosSemGasto && d.gastoTotal === 0) {
+      diasSemGasto += 1;
+    }
+  }
+
+  totalGasto = arredondar2(totalGasto);
+  totalGastoPago = arredondar2(totalGastoPago);
+  totalGastoPendente = arredondar2(totalGastoPendente);
+  totalSaidas = arredondar2(totalSaidas);
+  totalDividas = arredondar2(totalDividas);
+  totalGastoGrafico = arredondar2(totalGastoGrafico);
+  totalEntradas = arredondar2(totalEntradas);
+  totalEntradasRecebidas = arredondar2(totalEntradasRecebidas);
+  totalEntradasPendentes = arredondar2(totalEntradasPendentes);
+  totalGastoMesAnterior = arredondar2(totalGastoMesAnterior);
+
+  const diasBaseMedia =
+    mesAlvoValido === mesAtualStr && !temGastoFuturoNoMes
+      ? Math.max(1, diaHoje)
+      : qtdDias;
+  const mediaDiaria = arredondar2(totalGasto / diasBaseMedia);
+  const mediaDiariaGrafico = arredondar2(totalGastoGrafico / diasBaseMedia);
+
+  const balancoMes = arredondar2(totalEntradas - totalGasto);
+  const taxaEconomia =
+    totalEntradas > 0
+      ? Math.round(((totalEntradas - totalGasto) / totalEntradas) * 100)
+      : null;
+
+  const categoriasMes = Object.values(mapaCategorias)
+    .map((c) => ({
+      categoria: c.categoria,
+      valor: arredondar2(c.valor),
+      quantidade: c.quantidade,
+      percentual: totalGasto > 0 ? Math.round((c.valor / totalGasto) * 100) : 0,
+    }))
+    .sort((a, b) => b.valor - a.valor);
+
+  const setorPrincipal = categoriasMes[0] || null;
+
+  const diferencaAnterior = arredondar2(totalGasto - totalGastoMesAnterior);
+  const variacaoPctAnterior =
+    totalGastoMesAnterior > 0
+      ? Math.round(((totalGasto - totalGastoMesAnterior) / totalGastoMesAnterior) * 100)
+      : null;
+
+  return {
+    mesIso: mesAlvoValido,
+    ehMesAtual: mesAlvoValido === mesAtualStr,
+    mesAtualStr,
+    labelCurto: labelMes.curto,
+    labelCompleto: labelMes.completo,
+    qtdDias,
+    dias,
+    totalGasto,
+    totalGastoPago,
+    totalGastoPendente,
+    totalSaidas,
+    totalDividas,
+    qtdGastos,
+    totalGastoGrafico,
+    totalEntradas,
+    totalEntradasRecebidas,
+    totalEntradasPendentes,
+    qtdEntradas,
+    balancoMes,
+    taxaEconomia,
+    maxGastoDia,
+    diaPico,
+    maxGastoDiaGrafico,
+    diaPicoGrafico,
+    mediaDiaria,
+    mediaDiariaGrafico,
+    diasBaseMedia,
+    diasComGasto,
+    diasSemGasto,
+    diasAvaliadosSemGasto,
+    categoriasMes,
+    setorPrincipal,
+    maiorLancamento,
+    comparativoAnterior: {
+      mesIso: mesAnteriorIso,
+      labelCurto: labelAnterior.curto,
+      totalAnterior: totalGastoMesAnterior,
+      diferenca: diferencaAnterior,
+      variacaoPct: variacaoPctAnterior,
+    },
   };
 }
